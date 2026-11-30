@@ -25,7 +25,7 @@ struct OnboardingView: View {
                         HomeAirportsPicker()
                     }
                 case 2: page(title: "Your airlines",
-                             subtitle: "Pick the airlines you like flying. Tap as many as you want.") {
+                             subtitle: "Tap them in the order you like them. When the price is close, they float to the top.") {
                         AirlinePickerGrid()
                     }
                 default: page(title: "Worth a little extra?",
@@ -84,7 +84,7 @@ struct OnboardingView: View {
         HStack(spacing: 6) {
             ForEach(1...lastStep, id: \.self) { i in
                 Capsule()
-                    .fill(i <= step ? Color.primary : Theme.raised)
+                    .fill(i <= step ? Theme.accent : Theme.raised)
                     .frame(height: 4)
             }
         }

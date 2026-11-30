@@ -20,6 +20,25 @@ enum Theme {
     static let priceUp = Color(hex: 0xE5484D)
     static let priceDown = Color(hex: 0x4CC38A)
 
+    // MARK: Paper (the boarding pass)
+    static let paper = Color(hex: 0xF2EFE8)
+    static let ink = Color(hex: 0x16161A)
+    static let paperSecondary = Color(hex: 0x77736A)
+    static let paperHairline = Color(hex: 0xDDD8CC)
+    static let paperRule = Color(hex: 0xC9C4B8)
+    static let paperPriceDown = Color(hex: 0x1F7A4D)
+    static let paperPriceUp = Color(hex: 0xB42318)
+
+    // MARK: The departure board
+    static let board = Color(hex: 0x050505)
+    static let boardFlap = Color(hex: 0x16140F)
+    static let boardInk = Color(hex: 0xF3E9D2)
+    static let boardSecondary = Color(hex: 0xB8AE98)
+    static let boardMuted = Color(hex: 0x7D7563)
+    static let boardAmber = Color(hex: 0xFFB000)
+    static let boardUp = Color(hex: 0xFF6B5B)
+    static let boardDown = Color(hex: 0x5BD08F)
+
     // MARK: Shape
     enum Radius {
         static let control: CGFloat = 12
@@ -171,6 +190,24 @@ struct Chip: View {
             .overlay(Capsule().strokeBorder(active ? Theme.hairline : Theme.stroke, lineWidth: 1))
         }
         .buttonStyle(PressableStyle())
+    }
+}
+
+/// Section label for dense lists: title on the left, a quiet note on the right.
+struct ListSectionHeader: View {
+    let title: String
+    var note: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.footnote.weight(.semibold))
+            Spacer()
+            if let note {
+                Text(note).font(.caption).foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(.top, 16)
+        .padding(.bottom, 6)
     }
 }
 
@@ -347,16 +384,20 @@ struct FlightPath: View {
 
 /// Dashed tear line with half-circle notches, for ticket-style cards.
 struct TicketTear: View {
+    /// The color behind the ticket, showing through the notches.
+    var notch: Color = Theme.background
+    var stroke: Color = Theme.raised
+
     var body: some View {
         ZStack {
             TearLine()
-                .stroke(Theme.raised, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .stroke(stroke, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .frame(height: 1)
                 .padding(.horizontal, 16)
             HStack {
-                Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: -8)
+                Circle().fill(notch).frame(width: 16, height: 16).offset(x: -8)
                 Spacer()
-                Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: 8)
+                Circle().fill(notch).frame(width: 16, height: 16).offset(x: 8)
             }
         }
         .frame(height: 16)

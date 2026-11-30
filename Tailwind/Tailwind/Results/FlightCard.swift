@@ -1,13 +1,14 @@
 import FlightKit
 import SwiftUI
 
-/// One flight as a compact card: logo · times · flight path · airline/duration/stops · price.
+/// One flight as a dense row: livery chip · times · airline, stops, duration · price.
+/// Rows sit on the page between hairlines; the list draws the hairlines.
 struct FlightCard: View {
     let flight: Flight
     var ranking: RankedFlight? = nil
     var isCheapest = false
     var showPrice = true
-    /// Optional line above the card content (e.g. nearby-airport savings).
+    /// Optional line above the row (e.g. nearby-airport savings).
     var badge: AnyView? = nil
 
     @Environment(UserPrefs.self) private var prefs
@@ -16,35 +17,24 @@ struct FlightCard: View {
         ranking?.isPreferred ?? prefs.settings.airlinePreference.isPreferred(flight)
     }
 
-    private var isBoosted: Bool { ranking?.isBoosted == true }
-
-    private var logoCode: String? { flight.primaryAirlineCode ?? flight.legs.first?.airlineCode }
+    private var chipCodes: [String] {
+        let codes = flight.airlineCodes
+        if let primary = flight.primaryAirlineCode, !codes.contains(primary) { return [primary] }
+        return Array(codes.prefix(2))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let badge { badge }
+        VStack(alignment: .leading, spacing: 6) {
+            if let badge { badge.padding(.leading, 44) }
 
-            if isBoosted {
-                HStack(spacing: 4) {
-                    Image(systemName: "heart.fill").font(.system(size: 10))
-                    Text("Your airline")
-                    if let premium = ranking?.premium {
-                        Text("· +\(Format.price(premium, currency: flight.currency))")
-                    }
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.secondary)
-            }
+            HStack(alignment: .center, spacing: 12) {
+                LiveryChip(codes: chipCodes, size: 32)
 
-            HStack(alignment: .top, spacing: 12) {
-                if let logoCode {
-                    AirlineLogo(code: logoCode, size: 28)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(flight.departure?.timeString ?? "") – \(flight.arrival?.timeString ?? "")")
-                            .font(.callout.weight(.semibold))
+                            .font(.callout.weight(.medium))
+                            .monospacedDigit()
                         if flight.arrivalDayOffset > 0 {
                             Text("+\(flight.arrivalDayOffset)")
                                 .font(.caption2.weight(.medium))
@@ -54,18 +44,14 @@ struct FlightCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
 
-                    FlightPath(stops: flight.stops, from: flight.origin, to: flight.destination)
-                        .frame(maxWidth: 200)
-                        .padding(.vertical, 4)
-
                     HStack(spacing: 4) {
                         Text(Format.airlines(flight))
-                        if isPreferred && !isBoosted {
+                        if isPreferred {
                             Image(systemName: "heart.fill")
-                                .font(.system(size: 9))
+                                .font(.system(size: 8))
                                 .accessibilityLabel("Your airline")
                         }
-                        Text("· \(Format.duration(flight.durationMinutes)) · \(Format.stopsShort(flight))")
+                        Text("· \(Format.stopsShort(flight)) · \(Format.duration(flight.durationMinutes))")
                     }
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
@@ -75,32 +61,58 @@ struct FlightCard: View {
                 Spacer(minLength: 8)
 
                 if showPrice {
-                    VStack(alignment: .trailing, spacing: 4) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text(Format.price(flight.price, currency: flight.currency))
-                            .font(.headline)
+                            .font(.callout.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(isCheapest ? Theme.accent : Color.primary)
                             .contentTransition(.numericText())
-                        if isCheapest {
-                            Text("Cheapest")
+                        if let tag {
+                            Text(tag.text)
                                 .font(.caption2.weight(.medium))
-                                .foregroundStyle(Theme.secondary)
+                                .foregroundStyle(tag.color)
+                                .lineLimit(1)
                         }
                     }
+                } else if flight.isSeparateTickets {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                        .accessibilityLabel("Separate tickets")
                 }
-            }
-
-            if flight.isSeparateTickets {
-                Label("Separate tickets", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.warning)
-                    .padding(.leading, 40)
             }
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, Theme.cardPadding)
         .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// The one short note under the price, most important first.
+    private var tag: (text: String, color: Color)? {
+        if flight.isSeparateTickets { return ("Separate tickets", Theme.warning) }
+        if isCheapest { return ("Cheapest", Theme.accent) }
+        if ranking?.isBoosted == true, let premium = ranking?.premium, premium > 0 {
+            return ("+\(Format.price(premium, currency: flight.currency)) · yours", Theme.secondary)
+        }
+        return nil
+    }
+}
+
+/// A list of rows separated by hairlines.
+struct HairlineList<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    @ViewBuilder let row: (Int, Item) -> Row
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                VStack(spacing: 0) {
+                    if index > 0 {
+                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 44)
+                    }
+                    row(index, item)
+                }
+            }
+        }
     }
 }

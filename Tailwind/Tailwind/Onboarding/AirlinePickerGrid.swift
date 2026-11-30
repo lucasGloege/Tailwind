@@ -1,12 +1,12 @@
 import FlightKit
 import SwiftUI
 
-/// Big brand-colored tiles to pick favorite airlines, with search.
+/// Livery tiles to pick favorite airlines, in order, with search.
 struct AirlinePickerGrid: View {
     @Environment(UserPrefs.self) private var prefs
     @State private var text = ""
 
-    private let columns = Theme.tileColumns
+    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 8)]
 
     private var popularCodes: [String] { AirlineBrand.popular.map(\.code) }
 
@@ -44,8 +44,9 @@ struct AirlinePickerGrid: View {
                     Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                 }
             }
-            .padding(12)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -71,9 +72,9 @@ struct AirlinePickerGrid: View {
     }
 
     private func grid(_ codes: [String]) -> some View {
-        LazyVGrid(columns: columns, spacing: 12) {
+        LazyVGrid(columns: columns, spacing: 8) {
             ForEach(codes, id: \.self) { code in
-                AirlineTile(code: code, selected: prefs.settings.favoriteAirlines.contains(code)) {
+                AirlineTile(code: code, rank: prefs.settings.favoriteAirlines.firstIndex(of: code).map { $0 + 1 }) {
                     withAnimation(Theme.snappy) { prefs.toggleAirline(code) }
                 }
             }
@@ -83,39 +84,48 @@ struct AirlinePickerGrid: View {
 
 struct AirlineTile: View {
     let code: String
-    let selected: Bool
+    /// Position in your preference order, or nil when not picked.
+    let rank: Int?
     let action: () -> Void
+
+    private var selected: Bool { rank != nil }
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    AirlineLogo(code: code, size: 30)
-                    Spacer()
-                    Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
-                        .font(.title3)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(AirlineBrand.textColor(for: code))
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                Spacer(minLength: 16)
+                LiveryView(code: code, logoSize: 22)
+                    .frame(height: 64)
+                    .overlay(alignment: .topLeading) {
+                        Text(rank.map(String.init) ?? "")
+                            .font(.caption.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.background)
+                            .frame(width: 22, height: 22)
+                            .background(Theme.accent, in: Circle())
+                            .scaleEffect(selected ? 1 : 0.01)
+                            .opacity(selected ? 1 : 0)
+                            .padding(6)
+                            .animation(.spring(response: 0.35, dampingFraction: 0.6), value: rank)
+                    }
                 Text(AirlineBrand.name(for: code))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AirlineBrand.textColor(for: code))
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(2)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
-            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: 0x141418))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
-                    .strokeBorder(.white.opacity(selected ? 0.9 : 0), lineWidth: 3)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1)
             }
-            .opacity(selected ? 1 : 0.8)
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(scale: 0.94))
         .sensoryFeedback(.selection, trigger: selected)
+        .accessibilityLabel(AirlineBrand.name(for: code))
+        .accessibilityValue(rank.map { "Choice \($0)" } ?? "Not picked")
     }
 }

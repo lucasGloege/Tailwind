@@ -26,6 +26,8 @@ enum AirlineBrand {
 
     private static let colorsByCode: [String: UInt32] = Dictionary(popular.map { ($0.code, $0.hex) }, uniquingKeysWith: { a, _ in a })
 
+    static func hex(for code: String) -> UInt32? { colorsByCode[code] }
+
     static func color(for code: String) -> Color {
         colorsByCode[code].map { Color(hex: $0) } ?? Color(white: 0.28)
     }

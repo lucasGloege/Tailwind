@@ -1,11 +1,13 @@
 import FlightKit
 import SwiftUI
 
-/// The search screen: a ticket you fill in, then recent searches and saved trips.
+/// The search screen: a ticket you fill in, then your departure board of
+/// saved trips and recent searches.
 struct SearchView: View {
     @Bindable var model: SearchModel
     @Binding var path: [Route]
     @Environment(LibraryStore.self) private var library
+    @Environment(UserPrefs.self) private var prefs
     @Environment(\.horizontalSizeClass) private var hSize
 
     /// Two columns on wide screens (iPhone Duo open).
@@ -31,29 +33,16 @@ struct SearchView: View {
             if isWide {
                 HStack(alignment: .top, spacing: Theme.columnGap) {
                     composer.frame(maxWidth: .infinity)
-                    VStack(alignment: .leading, spacing: 24) {
-                        if !library.recents.isEmpty { recents }
-                        if !library.upcoming.isEmpty { savedTrips }
-                        if library.recents.isEmpty && library.upcoming.isEmpty {
-                            ContentUnavailableView("Your trips land here", systemImage: "airplane.departure",
-                                                   description: Text("Recent searches and saved trips show up on this side"))
-                                .padding(.top, 48)
-                        }
-                    }
-                    .padding(.top, 64)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    board
+                        .padding(.top, 56)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     composer
-                    if !library.recents.isEmpty {
-                        recents.padding(.top, 16)
-                    }
-                    if !library.upcoming.isEmpty {
-                        savedTrips.padding(.top, library.recents.isEmpty ? 16 : 8)
-                    }
+                    board.padding(.top, 8)
                 }
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.bottom, 32)
@@ -82,12 +71,11 @@ struct SearchView: View {
         }
     }
 
-    /// Header, ticket, options and the Search button.
+    /// Header, ticket and the Search button.
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             header
             ticket
-            optionsRow
             Button("Search flights") { runSearch() }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!model.canSearch)
@@ -115,7 +103,7 @@ struct SearchView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
-                .background(Theme.raised, in: Capsule())
+                .background(Theme.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
             }
             .sensoryFeedback(.selection, trigger: model.isRoundTrip)
@@ -125,187 +113,194 @@ struct SearchView: View {
 
     // MARK: Ticket
 
+    /// Your airlines' colors across the top of the ticket.
+    private var stripeCodes: [String] {
+        var seen = Set<String>()
+        return prefs.settings.favoriteAirlines.filter { seen.insert($0).inserted }.prefix(4).map { $0 }
+    }
+
     private var ticket: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                endpoint(label: "From", airport: model.origin, alignment: .leading) { picking = .origin }
+            LiveryStripe(codes: stripeCodes)
 
-                ZStack {
-                    FlightPath(stops: 0, tint: Theme.tertiary, showsPlane: true)
-                    Button {
-                        withAnimation(Theme.spring) {
-                            model.swap()
-                            swapTurns += 180
-                        }
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .frame(width: 36, height: 36)
-                            .background(Theme.raised, in: Circle())
-                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
-                            .rotationEffect(.degrees(swapTurns))
+            airportRow(label: "From", airport: model.origin) { picking = .origin }
+                .padding(.top, 4)
+
+            ZStack(alignment: .trailing) {
+                Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 60)
+                Button {
+                    withAnimation(Theme.spring) {
+                        model.swap()
+                        swapTurns += 180
                     }
-                    .buttonStyle(PressableStyle(scale: 0.94))
-                    .accessibilityLabel("Swap airports")
-                    .sensoryFeedback(.impact(weight: .light), trigger: swapTurns)
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.raised, in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+                        .rotationEffect(.degrees(swapTurns))
                 }
-                .padding(.top, 16)
-
-                endpoint(label: "To", airport: model.destination, alignment: .trailing) { picking = .destination }
+                .buttonStyle(PressableStyle(scale: 0.94))
+                .accessibilityLabel("Swap airports")
+                .sensoryFeedback(.impact(weight: .light), trigger: swapTurns)
+                .padding(.trailing, Theme.cardPadding)
             }
-            .padding(.horizontal, Theme.cardPadding)
-            .padding(.top, 16)
-            .padding(.bottom, 12)
+            .frame(height: 1)
+            .zIndex(1)
+
+            airportRow(label: "To", airport: model.destination) { picking = .destination }
 
             TicketTear()
 
-            HStack(spacing: 0) {
-                dateCell(label: "Depart", date: model.departDate, alignment: .leading) { editingDate = .depart }
+            HStack(alignment: .top, spacing: 8) {
+                dateCell(label: "Depart", value: model.departDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
+                         alignment: .leading) { editingDate = .depart }
                 if model.isRoundTrip {
-                    dateCell(label: "Return", date: model.returnDate, alignment: .trailing) { editingDate = .returning }
-                        .transition(.opacity.combined(with: .offset(x: 8)))
+                    dateCell(label: "Return", value: model.returnDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
+                             alignment: .leading) { editingDate = .returning }
+                } else {
+                    dateCell(label: "Return", value: "Add", muted: true, alignment: .leading) {
+                        withAnimation(Theme.spring) { model.isRoundTrip = true }
+                    }
                 }
+                dateCell(label: model.includeNearby ? "Options · nearby" : "Options", value: timesSummary,
+                         alignment: .trailing) { showOptions = true }
             }
+            .padding(.horizontal, Theme.cardPadding)
             .padding(.top, 4)
-            .padding(.bottom, 8)
+            .padding(.bottom, 12)
         }
-        .card(radius: Theme.Radius.tile)
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .background(Color(hex: 0x141418), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    private func endpoint(label: String, airport: Airport?, alignment: HorizontalAlignment,
-                          action: @escaping () -> Void) -> some View {
+    private var timesSummary: String {
+        let timesSet = !model.outboundWindow.isEmpty || (model.isRoundTrip && !model.returnWindow.isEmpty)
+        return timesSet ? "Custom times" : "Any time"
+    }
+
+    private func airportRow(label: String, airport: Airport?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: alignment, spacing: 2) {
+            HStack(spacing: 12) {
                 Text(label)
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
-                Text(airport?.code ?? "···")
-                    .font(.system(size: 36, weight: .semibold))
-                    .foregroundStyle(airport == nil ? Theme.tertiary : Color.primary)
-                    .contentTransition(.numericText())
-                Text(airport.map { $0.city ?? $0.name } ?? "Choose airport")
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .frame(width: 32, alignment: .leading)
+                SplitFlapText(text: airport?.code ?? "···", size: 30, style: .ticket)
+                    .opacity(airport == nil ? 0.5 : 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(airport.map { $0.city ?? $0.name } ?? "Choose airport")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                    if let airport, airport.city != nil {
+                        Text(airport.name)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondary)
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 48)
             }
-            .frame(width: 104, alignment: alignment == .leading ? .leading : .trailing)
+            .padding(.horizontal, Theme.cardPadding)
+            .padding(.vertical, 16)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(PressableStyle(scale: 0.99))
+        .accessibilityLabel("\(label): \(airport?.name ?? "choose airport")")
     }
 
-    private func dateCell(label: String, date: Date, alignment: HorizontalAlignment,
+    private func dateCell(label: String, value: String, muted: Bool = false, alignment: HorizontalAlignment,
                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: alignment, spacing: 2) {
-                Text(label).font(.caption).foregroundStyle(Theme.secondary)
-                Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                Text(label).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(value)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(muted ? Theme.tertiary : Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                     .contentTransition(.numericText())
             }
             .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
-            .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(scale: 0.99))
+        .buttonStyle(PressableStyle(scale: 0.98))
     }
 
-    // MARK: Options
+    // MARK: Board
 
-    private var optionsSummary: String {
-        let timesSet = !model.outboundWindow.isEmpty || (model.isRoundTrip && !model.returnWindow.isEmpty)
-        let times = timesSet ? "Custom times" : "Any time"
-        let nearby = model.includeNearby ? "Nearby airports on" : "Exact airports only"
-        return "\(times) · \(nearby)"
-    }
-
-    private var optionsRow: some View {
-        Button { showOptions = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondary)
-                Text(optionsSummary)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .contentTransition(.opacity)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.tertiary)
+    private var boardRows: [DepartureBoard.Row] {
+        var rows: [DepartureBoard.Row] = []
+        var routes = Set<String>()
+        for trip in library.upcoming.prefix(4) {
+            let status: (String, Color)
+            if trip.unavailable {
+                status = ("Gone", Theme.boardMuted)
+            } else if let change = trip.priceChange {
+                status = ((change > 0 ? "▲ " : "▼ ") + Format.price(abs(change), currency: trip.currency),
+                          change > 0 ? Theme.boardUp : Theme.boardDown)
+            } else {
+                status = ("Saved", Theme.boardMuted)
             }
-            .padding(.horizontal, Theme.cardPadding)
-            .frame(height: Theme.rowHeight)
-            .card()
-        }
-        .buttonStyle(PressableStyle(scale: 0.99))
-    }
-
-    // MARK: Recent
-
-    private var recents: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(title: "Recent", trailing: AnyView(
-                Button("Clear") { withAnimation(Theme.spring) { library.clearRecents() } }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondary)
+            routes.insert("\(trip.origin)-\(trip.destination)-\(trip.departureDate?.iso ?? "")")
+            rows.append(DepartureBoard.Row(
+                id: trip.id.uuidString,
+                origin: trip.origin,
+                destination: trip.destination,
+                dates: Self.dates(trip.departureDate, trip.returnDate),
+                fare: Format.price(trip.currentPrice, currency: trip.currency),
+                status: status.0,
+                statusColor: status.1,
+                open: { path.append(.summary(trip.query, trip.flights)) },
+                remove: nil
             ))
-            if isWide {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) { recentItems }
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) { recentItems }
-                }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-            }
         }
+        for (i, recent) in library.recents.enumerated() where rows.count < 6 {
+            let key = "\(recent.origin)-\(recent.destination)-\(recent.departure.iso)"
+            guard !routes.contains(key) else { continue }
+            routes.insert(key)
+            rows.append(DepartureBoard.Row(
+                id: recent.id,
+                origin: recent.origin,
+                destination: recent.destination,
+                dates: Self.dates(recent.departure, recent.returnDate),
+                fare: "",
+                status: recent.departure < LocalDate(Date()) ? "Past" : "Recent",
+                statusColor: Theme.boardAmber,
+                open: { apply(recent) },
+                remove: { withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) } }
+            ))
+        }
+        return rows
     }
 
-    @ViewBuilder
-    private var recentItems: some View {
-        ForEach(Array(library.recents.prefix(8).enumerated()), id: \.element.id) { i, recent in
-            Button { apply(recent) } label: { RecentStub(recent: recent, fillsWidth: isWide) }
-                .buttonStyle(PressableStyle())
-                .contextMenu {
-                    Button("Remove", systemImage: "trash", role: .destructive) {
-                        withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) }
-                    }
-                }
-        }
+    private static func dates(_ depart: LocalDate?, _ ret: LocalDate?) -> String {
+        guard let depart else { return "" }
+        if let ret { return "\(depart.shortString) – \(ret.shortString)" }
+        return "\(depart.shortString) · One way"
     }
 
-    // MARK: Saved
+    private var checkedNote: String? {
+        guard let last = library.upcoming.compactMap(\.lastChecked).max() else { return nil }
+        return "Checked \(last.formatted(date: .omitted, time: .shortened))"
+    }
 
-    private var savedTrips: some View {
+    private var board: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(title: "Saved trips")
-            if isWide {
-                LazyVGrid(columns: Theme.tileColumns, spacing: 12) { savedItems }
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 12) { savedItems }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Your board").font(.headline)
+                Spacer()
+                if let checkedNote {
+                    Text(checkedNote)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.tertiary)
                 }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
             }
-        }
-    }
-
-    @ViewBuilder
-    private var savedItems: some View {
-        ForEach(library.upcoming.prefix(6)) { trip in
-            Button { path.append(.summary(trip.query, trip.flights)) } label: {
-                SavedTripTile(trip: trip).frame(width: isWide ? nil : 172)
-            }
-            .buttonStyle(PressableStyle())
-            .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
+            DepartureBoard(rows: boardRows)
         }
     }
 
@@ -333,36 +328,6 @@ struct SearchView: View {
                 if let r = recent.returnDate { model.returnDate = r.localNoon }
             }
         }
-    }
-}
-
-/// A small ticket stub for a recent search.
-private struct RecentStub: View {
-    let recent: RecentSearch
-    var fillsWidth = false
-
-    private var dates: String {
-        if let ret = recent.returnDate { return "\(recent.departure.shortString) – \(ret.shortString)" }
-        return "\(recent.departure.shortString) · One way"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(recent.origin)
-                FlightPath(stops: 0, tint: Theme.tertiary)
-                Text(recent.destination)
-            }
-            .font(.headline)
-            Text(dates)
-                .font(.caption)
-                .foregroundStyle(Theme.secondary)
-        }
-        .foregroundStyle(.primary)
-        .padding(12)
-        .frame(width: fillsWidth ? nil : 168, alignment: .leading)
-        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
-        .card()
     }
 }
 

@@ -39,7 +39,7 @@ struct ResultsView: View {
     }
 
     enum SortMode: Hashable {
-        case cheapest, best
+        case cheapest, best, fastest
     }
 
     private var isReturnLeg: Bool { outbound != nil }
@@ -82,7 +82,7 @@ struct ResultsView: View {
 
     private var list: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 if embedded {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(.headline)
@@ -90,9 +90,16 @@ struct ResultsView: View {
                     }
                     .padding(.top, 8)
                 }
-                PillSegmented(
-                    options: [(value: SortMode.cheapest, title: "Cheapest"), (value: SortMode.best, title: "Best")],
-                    selection: $sort
+                if case let .loaded(results) = state {
+                    PriceContextBar(prices: results.flights.compactMap(\.price), currency: query.currency)
+                        .transition(.opacity)
+                }
+                UnderlineTabs(
+                    options: [(value: SortMode.cheapest, title: "Cheapest"),
+                              (value: SortMode.best, title: "Best"),
+                              (value: SortMode.fastest, title: "Fastest")],
+                    selection: $sort,
+                    note: flightCountNote
                 )
                 .disabled(!isLoaded)
                 .opacity(isLoaded ? 1 : 0.5)
@@ -178,14 +185,15 @@ struct ResultsView: View {
     @ViewBuilder
     private func loaded(_ results: SearchResults) -> some View {
         let preference = prefs.settings.airlinePreference
-        let allRanked = sort == .cheapest
-            ? results.flights.rankedCheapest(with: preference)
-            : results.flights.rankedBest(with: preference)
+        let allRanked = ranked(results.flights, preference: preference)
         let flights = airlineFilter.map { code in
             allRanked.filter { $0.flight.legs.allSatisfy { $0.airlineCode == code } }
         } ?? allRanked
         let cheapestID = results.cheapestFirst.first?.id
         let strip = favoriteStrip(allRanked)
+        let showsYours = sort != .fastest && airlineFilter == nil
+        let yours = showsYours ? flights.filter(\.isBoosted) : []
+        let rest = showsYours ? flights.filter { !$0.isBoosted } : flights
 
         if allRanked.isEmpty {
             ContentUnavailableView("No flights found", systemImage: "airplane",
@@ -193,28 +201,24 @@ struct ResultsView: View {
                 .padding(.top, 40)
         } else {
             if !strip.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Your airlines")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.secondary)
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(strip, id: \.code) { item in
-                                FavoriteAirlineTile(
-                                    code: item.code,
-                                    price: Format.price(item.price, currency: query.currency),
-                                    selected: airlineFilter == item.code
-                                ) {
-                                    withAnimation(Theme.spring) {
-                                        airlineFilter = airlineFilter == item.code ? nil : item.code
-                                    }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(strip, id: \.code) { item in
+                            FavoriteAirlineTile(
+                                code: item.code,
+                                price: Format.price(item.price, currency: query.currency),
+                                selected: airlineFilter == item.code
+                            ) {
+                                withAnimation(Theme.spring) {
+                                    airlineFilter = airlineFilter == item.code ? nil : item.code
                                 }
                             }
                         }
                     }
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
                 }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .padding(.top, 4)
                 .transition(.opacity)
             }
 
@@ -233,34 +237,75 @@ struct ResultsView: View {
             }
 
             if let outbound {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Your outbound")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    ListSectionHeader(title: "Your outbound")
                     FlightCard(flight: outbound, showPrice: false)
-                        .opacity(0.85)
+                        .padding(.horizontal, 12)
+                        .card(radius: 12)
                 }
             }
 
-            Text(isReturnLeg ? "Returns · round-trip prices" : sectionTitle)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.secondary)
-                .padding(.top, 2)
-
-            LazyVStack(spacing: 8) {
-                ForEach(Array(flights.enumerated()), id: \.element.id) { index, ranked in
-                    flightLink(ranked.flight, ranking: ranked, query: query,
-                               isCheapest: sort == .cheapest && ranked.flight.id == cheapestID && airlineFilter == nil)
-                        .staggeredAppear(index: index)
+            if !yours.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ListSectionHeader(title: "Your airlines", note: toleranceNote)
+                    rows(yours, cheapestID: cheapestID, offset: 0)
                 }
+                .transition(.opacity)
             }
-            .animation(Theme.spring, value: sort)
-            .animation(Theme.spring, value: airlineFilter)
+
+            VStack(alignment: .leading, spacing: 0) {
+                ListSectionHeader(title: isReturnLeg ? "Returns" : (yours.isEmpty ? "Flights" : "All flights"),
+                                  note: listNote)
+                rows(rest, cheapestID: cheapestID, offset: yours.count)
+            }
 
             if airlineFilter == nil {
                 nearbySection(cheapest: results.cheapestFirst.first?.price)
             }
         }
+    }
+
+    private func ranked(_ flights: [Flight], preference: AirlinePreference) -> [RankedFlight] {
+        switch sort {
+        case .cheapest:
+            return flights.rankedCheapest(with: preference)
+        case .best:
+            return flights.rankedBest(with: preference)
+        case .fastest:
+            return flights.rankedCheapest(with: preference)
+                .sorted { $0.flight.durationMinutes < $1.flight.durationMinutes }
+        }
+    }
+
+    private func rows(_ ranked: [RankedFlight], cheapestID: String?, offset: Int) -> some View {
+        HairlineList(items: ranked) { index, item in
+            flightLink(item.flight, ranking: item, query: query,
+                       isCheapest: sort != .best && item.flight.id == cheapestID && airlineFilter == nil)
+                .staggeredAppear(index: offset + index)
+        }
+        .animation(Theme.spring, value: sort)
+        .animation(Theme.spring, value: airlineFilter)
+    }
+
+    private var toleranceNote: String {
+        switch prefs.settings.tolerance {
+        case let .amount(v): "Within \(Format.price(v, currency: query.currency)) of cheapest"
+        case let .percent(p): "Within \(Int(p))% of cheapest"
+        }
+    }
+
+    private var listNote: String {
+        let order = switch sort {
+        case .cheapest: "Cheapest first"
+        case .best: "Google's best first"
+        case .fastest: "Shortest first"
+        }
+        return query.tripType == .roundTrip ? "\(order) · round-trip prices" : order
+    }
+
+    private var flightCountNote: String? {
+        if case let .loaded(results) = state { return "\(results.flights.count) flights" }
+        return nil
     }
 
     @ViewBuilder
@@ -272,10 +317,12 @@ struct ResultsView: View {
                 withAnimation(Theme.spring) { pick = Pick(flight: flight, query: query) }
             } label: {
                 FlightCard(flight: flight, ranking: ranking, isCheapest: isCheapest, badge: badge)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                            .strokeBorder(Theme.accent, lineWidth: selected ? 1.5 : 0)
+                    .padding(.horizontal, 8)
+                    .background(selected ? Theme.card : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Theme.accent).frame(width: 3, height: selected ? 28 : 0).offset(x: -2)
                     }
+                    .padding(.horizontal, -8)
             }
             .buttonStyle(PressableStyle())
             .contextMenu { saveMenu(for: flight, query: query) }
@@ -303,11 +350,9 @@ struct ResultsView: View {
             .padding(.top, 8)
             .transition(.opacity)
         } else if !nearby.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Cheaper from nearby airports")
-                    .font(.title3.weight(.semibold))
-                    .padding(.top, 12)
-                ForEach(Array(nearby.enumerated()), id: \.element.id) { index, flight in
+            VStack(alignment: .leading, spacing: 0) {
+                ListSectionHeader(title: "Nearby airports", note: "Cheaper than yours")
+                HairlineList(items: nearby) { index, flight in
                     flightLink(flight, query: narrowedQuery(for: flight), badge: AnyView(nearbyBadge(flight, cheapest: cheapest)))
                         .staggeredAppear(index: index)
                 }
@@ -315,6 +360,7 @@ struct ResultsView: View {
                     Text("Round-trip prices assume returning between the same airports and may change slightly.")
                         .font(.caption)
                         .foregroundStyle(Theme.tertiary)
+                        .padding(.top, 8)
                 }
             }
             .transition(.opacity)
@@ -325,10 +371,7 @@ struct ResultsView: View {
         HStack(spacing: 6) {
             Text("\(flight.origin ?? "") → \(flight.destination ?? "")")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .background(Theme.raised, in: Capsule())
+                .foregroundStyle(Theme.secondary)
             if let cheapest, let price = flight.price, price < cheapest {
                 Text("Save \(Format.price(cheapest - price, currency: flight.currency))")
                     .font(.caption2.weight(.semibold))
@@ -459,7 +502,7 @@ private struct StripItem: Hashable {
     let price: Double
 }
 
-/// Brand-colored tile in the "Your airlines" strip.
+/// A favorite airline's cheapest fare on this route; tap to show only that airline.
 private struct FavoriteAirlineTile: View {
     let code: String
     let price: String
@@ -469,28 +512,110 @@ private struct FavoriteAirlineTile: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                AirlineLogo(code: code, size: 28)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(AirlineBrand.name(for: code))
-                        .font(.footnote.weight(.semibold))
-                        .lineLimit(1)
-                    Text("from \(price)")
-                        .font(.caption2)
-                        .monospacedDigit()
-                        .opacity(0.9)
-                }
-                .foregroundStyle(AirlineBrand.textColor(for: code))
+                LiveryChip(codes: [code], size: 24)
+                Text(AirlineBrand.name(for: code))
+                    .font(.footnote.weight(.medium))
+                    .lineLimit(1)
+                Text(price)
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.secondary)
             }
-            .padding(.vertical, 8)
-            .padding(.leading, 8)
+            .foregroundStyle(.primary)
+            .padding(.leading, 4)
             .padding(.trailing, 12)
-            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(.white.opacity(selected ? 0.9 : 0), lineWidth: 2)
-            }
+            .frame(height: 32)
+            .background(selected ? Theme.raised : Theme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 1.5 : 1))
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: selected)
+    }
+}
+
+/// Text tabs with a sliding orange underline.
+struct UnderlineTabs<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+    var note: String? = nil
+    @Namespace private var underline
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 20) {
+            ForEach(options.indices, id: \.self) { i in
+                let option = options[i]
+                let selected = option.value == selection
+                Button {
+                    withAnimation(Theme.spring) { selection = option.value }
+                } label: {
+                    Text(option.title)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(selected ? Color.primary : Theme.secondary)
+                        .padding(.bottom, 8)
+                        .overlay(alignment: .bottom) {
+                            if selected {
+                                Rectangle().fill(Theme.accent).frame(height: 2)
+                                    .matchedGeometryEffect(id: "underline", in: underline)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(Theme.tertiary)
+                    .padding(.bottom, 8)
+                    .contentTransition(.numericText())
+            }
+        }
+        .frame(height: 36, alignment: .bottom)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// Where this search's fares sit: the full range, where most fares fall, and the cheapest.
+private struct PriceContextBar: View {
+    let prices: [Double]
+    let currency: String
+
+    var body: some View {
+        let sorted = prices.sorted()
+        if sorted.count >= 4, let low = sorted.first, let high = sorted.last, high > low {
+            let q1 = sorted[sorted.count / 4]
+            let q3 = sorted[(sorted.count * 3) / 4]
+            let span = high - low
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("From \(Format.price(low, currency: currency))")
+                        .font(.footnote.weight(.medium))
+                    Spacer()
+                    Text("Most fares \(Format.price(q1, currency: currency))–\(Format.price(q3, currency: currency))")
+                        .font(.footnote)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondary)
+                }
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.raised).frame(height: 6)
+                        Capsule().fill(Color(hex: 0x4A4A53))
+                            .frame(width: max(6, w * (q3 - q1) / span), height: 6)
+                            .offset(x: w * (q1 - low) / span)
+                        Circle().fill(Theme.accent)
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().strokeBorder(Theme.card, lineWidth: 2))
+                    }
+                    .frame(height: 12)
+                }
+                .frame(height: 12)
+            }
+            .padding(12)
+            .card(radius: 12)
+            .accessibilityElement(children: .combine)
+        }
     }
 }

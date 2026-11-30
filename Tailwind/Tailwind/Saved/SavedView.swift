@@ -7,7 +7,6 @@ struct SavedView: View {
 
     @State private var selecting = false
     @State private var selection: [UUID] = []
-    @State private var showPast = false
 
     private let columns = Theme.tileColumns
 
@@ -21,35 +20,34 @@ struct SavedView: View {
                 )
                 .padding(.top, 80)
             } else {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
+                    summary
                     if library.upcoming.isEmpty {
                         Text("No upcoming trips")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.secondary)
                     } else {
                         grid(library.upcoming)
                         Text(lastCheckedText)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.tertiary)
                             .frame(maxWidth: .infinity)
+                            .padding(.top, 4)
                     }
 
                     if !library.past.isEmpty {
-                        Button {
-                            withAnimation(Theme.spring) { showPast.toggle() }
-                        } label: {
-                            HStack {
-                                Text("Past").font(.title3.weight(.semibold))
-                                Text("\(library.past.count)").foregroundStyle(.secondary)
-                                Spacer()
-                                Image(systemName: "chevron.down")
-                                    .rotationEffect(.degrees(showPast ? 0 : -90))
-                            }
-                            .foregroundStyle(.primary)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Past").font(.headline)
+                            Spacer()
+                            Text("\(library.past.count) trip\(library.past.count == 1 ? "" : "s")")
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondary)
                         }
-                        if showPast { grid(library.past) }
+                        .padding(.top, 12)
+                        pastList
                     }
                 }
-                .padding()
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.bottom, 24)
             }
         }
         .scrollIndicators(.hidden)
@@ -104,6 +102,69 @@ struct SavedView: View {
                 }
             }
         }
+    }
+
+    private var summary: some View {
+        let cheaper = library.upcoming.filter { ($0.priceChange ?? 0) < 0 }.count
+        return HStack(spacing: 16) {
+            Text("\(Text("\(library.upcoming.count)").foregroundStyle(.primary).fontWeight(.medium)) upcoming")
+            if cheaper > 0 {
+                Text("\(Text("\(cheaper)").foregroundStyle(Theme.priceDown).fontWeight(.medium)) cheaper since saved")
+            }
+            Spacer()
+        }
+        .font(.footnote)
+        .foregroundStyle(Theme.secondary)
+    }
+
+    /// Past trips as quiet rows: airline color, route, dates, what you paid.
+    private var pastList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(library.past.enumerated()), id: \.element.id) { index, trip in
+                if index > 0 {
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 28)
+                }
+                Button { tap(trip) } label: {
+                    HStack(spacing: 12) {
+                        Capsule()
+                            .fill(Livery.accent(for: trip.mainAirline ?? ""))
+                            .frame(width: 4, height: 20)
+                        Text("\(trip.origin) → \(trip.destination)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text(pastDates(trip))
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondary)
+                        Text(Format.price(trip.currentPrice, currency: trip.currency))
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.secondary)
+                            .frame(minWidth: 52, alignment: .trailing)
+                        if selecting {
+                            Image(systemName: selection.contains(trip.id) ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(selection.contains(trip.id) ? Theme.accent : Theme.tertiary)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle(scale: 0.99))
+                .contextMenu {
+                    Button("Remove", systemImage: "trash", role: .destructive) {
+                        withAnimation { library.remove(trip.id) }
+                    }
+                }
+            }
+        }
+        .card(radius: 14)
+    }
+
+    private func pastDates(_ trip: SavedTrip) -> String {
+        let dep = trip.departureDate?.shortString ?? ""
+        if let ret = trip.returnDate { return "\(dep) – \(ret.shortString)" }
+        return dep
     }
 
     private func tap(_ trip: SavedTrip) {
