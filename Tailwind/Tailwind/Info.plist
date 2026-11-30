@@ -12,10 +12,10 @@
 				<string>tailwind</string>
 			</array>
 		</dict>
-		<dict>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-		</dict>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.lucasgloege.tailwind.refresh</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

@@ -16,6 +16,8 @@ struct BoardSnapshot: Codable {
         var trend: String
         /// Brand color of the main airline, as hex.
         var color: String
+        /// Main airline's IATA code, shown on the chip.
+        var airline: String
     }
 
     var rows: [Row]
@@ -52,7 +54,8 @@ enum WidgetBridge {
                 fare: Format.price(trip.currentPrice, currency: trip.currency),
                 status: status,
                 trend: trend,
-                color: String(format: "%06X", AirlineBrand.hex(for: trip.mainAirline ?? "") ?? 0xFF6B2C)
+                color: String(format: "%06X", AirlineBrand.hex(for: trip.mainAirline ?? "") ?? 0xFF6B2C),
+                airline: trip.mainAirline ?? ""
             )
         }
         let snapshot = BoardSnapshot(rows: Array(rows), updated: Date())
