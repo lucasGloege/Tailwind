@@ -5,7 +5,7 @@ struct SearchView: View {
     @Bindable var model: SearchModel
     @Binding var path: [Route]
     @State private var picking: AirportField?
-    @State private var showSettings = false
+    @Environment(LibraryStore.self) private var library
 
     enum AirportField: String, Identifiable {
         case origin, destination
@@ -64,7 +64,7 @@ struct SearchView: View {
 
             Section {
                 Button {
-                    if let query = model.query { path.append(.outbound(query, includeNearby: model.includeNearby)) }
+                    runSearch()
                 } label: {
                     Text("Search flights")
                         .font(.headline)
@@ -76,20 +76,75 @@ struct SearchView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
-        }
-        .navigationTitle("Tailwind")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Settings", systemImage: "gearshape") { showSettings = true }
+
+            if !library.recents.isEmpty {
+                Section {
+                    ForEach(library.recents) { recent in
+                        Button { apply(recent) } label: { recentRow(recent) }
+                    }
+                    .onDelete { library.removeRecents(at: $0) }
+                } header: {
+                    HStack {
+                        Text("Recent searches")
+                        Spacer()
+                        Button("Clear") { withAnimation { library.clearRecents() } }
+                            .font(.caption)
+                            .textCase(nil)
+                    }
+                }
             }
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
+        .navigationTitle("Tailwind")
+
         .onChange(of: model.departDate) { model.departDateChanged() }
         .sheet(item: $picking) { field in
             AirportPicker(title: field == .origin ? "Flying from" : "Flying to") { airport in
                 if field == .origin { model.origin = airport } else { model.destination = airport }
             }
         }
+    }
+
+    private func runSearch() {
+        guard let query = model.query else { return }
+        library.addRecent(RecentSearch(
+            origin: query.origins.first ?? "",
+            destination: query.destinations.first ?? "",
+            departure: query.departureDate,
+            returnDate: query.returnDate
+        ))
+        path.append(.outbound(query, includeNearby: model.includeNearby))
+    }
+
+    /// Fill the form from a recent search. Dates in the past are left as they are.
+    private func apply(_ recent: RecentSearch) {
+        withAnimation(.snappy) {
+            model.origin = Directory.airport(recent.origin)
+            model.destination = Directory.airport(recent.destination)
+            model.isRoundTrip = recent.returnDate != nil
+            let today = LocalDate(Date())
+            if recent.departure >= today {
+                model.departDate = recent.departure.localNoon
+                if let r = recent.returnDate { model.returnDate = r.localNoon }
+            }
+        }
+    }
+
+    private func recentRow(_ recent: RecentSearch) -> some View {
+        HStack {
+            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+            Text("\(recent.origin) → \(recent.destination)")
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Spacer()
+            Text(recentDates(recent))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func recentDates(_ r: RecentSearch) -> String {
+        if let ret = r.returnDate { return "\(r.departure.displayString) – \(ret.displayString)" }
+        return r.departure.displayString
     }
 
     private func airportButton(label: String, airport: Airport?, action: @escaping () -> Void) -> some View {

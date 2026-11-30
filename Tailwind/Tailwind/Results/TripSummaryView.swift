@@ -8,6 +8,9 @@ struct TripSummaryView: View {
     let flights: [Flight]
 
     @Environment(\.openURL) private var openURL
+    @Environment(LibraryStore.self) private var library
+
+    private var isSaved: Bool { library.isSaved(flights) }
 
     /// The last pick carries the trip total (return prices are round-trip totals).
     private var total: Flight? { flights.last }
@@ -61,6 +64,16 @@ struct TripSummaryView: View {
         }
         .navigationTitle("Your trip")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(isSaved ? "Saved" : "Save", systemImage: isSaved ? "star.fill" : "star") {
+                    withAnimation(.snappy) { library.toggle(query: query, flights: flights) }
+                }
+                .tint(.yellow)
+                .symbolEffect(.bounce, value: isSaved)
+                .sensoryFeedback(.success, trigger: isSaved)
+            }
+        }
     }
 
     private func header(index: Int, flight: Flight) -> String {

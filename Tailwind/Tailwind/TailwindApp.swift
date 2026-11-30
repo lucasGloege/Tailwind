@@ -13,7 +13,7 @@ struct TailwindApp: App {
     }
 }
 
-/// Screens reachable from search.
+/// Screens pushed inside a tab's navigation stack.
 enum Route: Hashable {
     /// Outbound options (or the whole board for one-way).
     case outbound(FlightQuery, includeNearby: Bool)
@@ -21,41 +21,71 @@ enum Route: Hashable {
     case returns(FlightQuery, Flight)
     /// The picked itinerary, ready to book.
     case summary(FlightQuery, [Flight])
+    /// Saved trips side by side.
+    case compare([SavedTrip])
+}
+
+enum AppTab: Hashable {
+    case search, saved, settings
 }
 
 struct RootView: View {
-    @State private var path: [Route] = []
+    @State private var tab: AppTab = .search
+    @State private var searchPath: [Route] = []
+    @State private var savedPath: [Route] = []
     @State private var search = SearchModel()
     @State private var prefs = UserPrefs()
+    @State private var library = LibraryStore()
 
     private var showOnboarding: Binding<Bool> {
         Binding(get: { !prefs.settings.hasOnboarded }, set: { _ in })
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            SearchView(model: search, path: $path)
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case let .outbound(query, includeNearby):
-                        ResultsView(query: query, outbound: nil, includeNearby: includeNearby)
-                    case let .returns(query, outbound):
-                        ResultsView(query: query, outbound: outbound)
-                    case let .summary(query, flights):
-                        TripSummaryView(query: query, flights: flights)
-                    }
+        TabView(selection: $tab) {
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) {
+                NavigationStack(path: $searchPath) {
+                    SearchView(model: search, path: $searchPath)
+                        .navigationDestination(for: Route.self, destination: destination)
                 }
+            }
+            Tab("Saved", systemImage: "star", value: AppTab.saved) {
+                NavigationStack(path: $savedPath) {
+                    SavedView(path: $savedPath)
+                        .navigationDestination(for: Route.self, destination: destination)
+                }
+            }
+            .badge(library.upcoming.count)
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                SettingsView(showsDone: false)
+            }
         }
         .environment(prefs)
+        .environment(library)
         .onAppear { applyHomeAirport() }
         .onChange(of: prefs.settings) { prefs.persist() }
         .fullScreenCover(isPresented: showOnboarding) {
             OnboardingView {
                 prefs.settings.hasOnboarded = true
                 applyHomeAirport(force: true)
+                tab = .search
             }
             .environment(prefs)
             .interactiveDismissDisabled()
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: Route) -> some View {
+        switch route {
+        case let .outbound(query, includeNearby):
+            ResultsView(query: query, outbound: nil, includeNearby: includeNearby)
+        case let .returns(query, outbound):
+            ResultsView(query: query, outbound: outbound)
+        case let .summary(query, flights):
+            TripSummaryView(query: query, flights: flights)
+        case let .compare(trips):
+            CompareView(trips: trips)
         }
     }
 

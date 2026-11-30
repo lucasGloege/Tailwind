@@ -4,6 +4,8 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(UserPrefs.self) private var prefs
     @Environment(\.dismiss) private var dismiss
+    /// Show a Done button (when presented as a sheet).
+    var showsDone = true
 
     var body: some View {
         NavigationStack {
@@ -59,15 +61,17 @@ struct SettingsView: View {
                 Section {
                     Button("Run setup again") {
                         prefs.settings.hasOnboarded = false
-                        dismiss()
+                        if showsDone { dismiss() }
                     }
                 }
             }
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(showsDone ? .inline : .large)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if showsDone {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
         }

@@ -19,6 +19,11 @@ extension LocalDate {
 
     /// "Sat, Dec 20"
     var displayString: String { Self.mediumFormatter.string(from: utcStart) }
+
+    /// Noon on this date in the phone's time zone (for DatePickers).
+    var localNoon: Date {
+        Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? .now
+    }
 }
 
 enum Format {

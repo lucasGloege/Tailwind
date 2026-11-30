@@ -147,7 +147,7 @@ public struct TimeWindow: Sendable, Hashable, Codable {
     }
 }
 
-public struct FlightQuery: Sendable, Hashable {
+public struct FlightQuery: Sendable, Hashable, Codable {
     /// IATA codes. Several airports may be given for either end.
     public var origins: [String]
     public var destinations: [String]

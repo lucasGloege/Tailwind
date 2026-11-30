@@ -8,6 +8,7 @@ struct ResultsView: View {
     var includeNearby = false
 
     @Environment(UserPrefs.self) private var prefs
+    @Environment(LibraryStore.self) private var library
 
     @State private var state: LoadState = .loading
     /// Cheaper options using nearby airports (outbound only).
@@ -133,6 +134,7 @@ struct ResultsView: View {
                             NavigationLink(value: nextRoute(for: ranked.flight)) {
                                 FlightRow(flight: ranked.flight, ranking: ranked)
                             }
+                            .swipeActions(edge: .leading) { saveAction(for: ranked.flight, query: query) }
                         }
                     }
 
@@ -188,6 +190,7 @@ struct ResultsView: View {
                             FlightRow(flight: flight)
                         }
                     }
+                    .swipeActions(edge: .leading) { saveAction(for: flight, query: narrowedQuery(for: flight)) }
                 }
             } header: {
                 Text("Cheaper from nearby airports")
@@ -196,6 +199,26 @@ struct ResultsView: View {
                     Text("Round-trip prices assume returning between the same airports and may change slightly.")
                 }
             }
+        }
+    }
+
+    /// The full trip this row completes, if tapping it would finish the trip
+    /// (one-way results, or the return list). `nil` for round-trip outbounds.
+    private func completedTrip(_ flight: Flight, query: FlightQuery) -> [Flight]? {
+        if let outbound { return [outbound, flight] }
+        return query.tripType == .oneWay ? [flight] : nil
+    }
+
+    @ViewBuilder
+    private func saveAction(for flight: Flight, query: FlightQuery) -> some View {
+        if let trip = completedTrip(flight, query: query) {
+            let saved = library.isSaved(trip)
+            Button {
+                withAnimation { library.toggle(query: query, flights: trip) }
+            } label: {
+                Label(saved ? "Unsave" : "Save", systemImage: saved ? "star.slash" : "star.fill")
+            }
+            .tint(.yellow)
         }
     }
 
