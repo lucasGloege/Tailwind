@@ -97,6 +97,36 @@ public actor FlightSearchClient {
         return results
     }
 
+    /// Outbound flights that use a *nearby* airport at either end (e.g. OAK
+    /// instead of SJC, EWR instead of JFK). Runs one extra multi-airport
+    /// search and keeps only rows that differ from the exact airports.
+    /// Returns `nil` when there are no nearby airports to try.
+    ///
+    /// For round trips, prices assume returning between the same pair, so
+    /// they can shift slightly once the return is picked.
+    public func searchNearby(_ query: FlightQuery, radiusKm: Double = 120, perSide: Int = 3) async throws -> SearchResults? {
+        let extraOrigins = query.origins.flatMap { Directory.nearbyAirports(to: $0, radiusKm: radiusKm, limit: perSide).map(\.code) }
+        let extraDestinations = query.destinations.flatMap { Directory.nearbyAirports(to: $0, radiusKm: radiusKm, limit: perSide).map(\.code) }
+        guard !extraOrigins.isEmpty || !extraDestinations.isEmpty else { return nil }
+
+        var wide = query
+        wide.origins = unique(query.origins + extraOrigins)
+        wide.destinations = unique(query.destinations + extraDestinations)
+
+        var results = try await searchOutbound(wide)
+        let exactOrigins = Set(query.origins), exactDestinations = Set(query.destinations)
+        results.flights = results.flights.filter { f in
+            guard let o = f.origin, let d = f.destination else { return false }
+            return !(exactOrigins.contains(o) && exactDestinations.contains(d))
+        }
+        return results
+    }
+
+    private nonisolated func unique(_ codes: [String]) -> [String] {
+        var seen = Set<String>()
+        return codes.filter { seen.insert($0).inserted }
+    }
+
     /// Opens the chosen itinerary on Google Flights (fares + booking options).
     public nonisolated func bookingURL(for itinerary: [Flight], query: FlightQuery) -> URL {
         let segments = itinerary.map { $0.legs.map(TFS.PinnedLeg.init) }

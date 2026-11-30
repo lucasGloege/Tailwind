@@ -100,5 +100,16 @@ final class FlightKitTests: XCTestCase {
         XCTAssertEqual(Directory.airport("SJC")?.code, "SJC")
         XCTAssertNotNil(Directory.airline("UA"))
         XCTAssertFalse(Directory.searchAirports("San Jose").isEmpty)
+        XCTAssertEqual(Directory.searchAirports("SJC").first?.code, "SJC")
+        XCTAssertEqual(Directory.airport("JFK")?.city, "New York")
+    }
+
+    func testNearbyAirports() {
+        let nearSJC = Set(Directory.nearbyAirports(to: "SJC").map(\.code))
+        XCTAssertTrue(nearSJC.contains("SFO"))
+        XCTAssertTrue(nearSJC.contains("OAK"))
+        let nearJFK = Set(Directory.nearbyAirports(to: "JFK").map(\.code))
+        XCTAssertTrue(nearJFK.contains("LGA"))
+        XCTAssertTrue(nearJFK.contains("EWR"))
     }
 }

@@ -16,7 +16,7 @@ struct TailwindApp: App {
 /// Screens reachable from search.
 enum Route: Hashable {
     /// Outbound options (or the whole board for one-way).
-    case outbound(FlightQuery)
+    case outbound(FlightQuery, includeNearby: Bool)
     /// Return options for a chosen outbound.
     case returns(FlightQuery, Flight)
     /// The picked itinerary, ready to book.
@@ -32,8 +32,8 @@ struct RootView: View {
             SearchView(model: search, path: $path)
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case let .outbound(query):
-                        ResultsView(query: query, outbound: nil)
+                    case let .outbound(query, includeNearby):
+                        ResultsView(query: query, outbound: nil, includeNearby: includeNearby)
                     case let .returns(query, outbound):
                         ResultsView(query: query, outbound: outbound)
                     case let .summary(query, flights):

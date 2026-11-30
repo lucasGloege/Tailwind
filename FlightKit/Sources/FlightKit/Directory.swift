@@ -1,9 +1,29 @@
 import Foundation
 
 public struct Airport: Hashable, Sendable, Identifiable {
+    public enum Size: String, Sendable { case large = "L", medium = "M", small = "S" }
+
     public var code: String
     public var name: String
+    public var city: String?
+    public var country: String?
+    public var latitude: Double?
+    public var longitude: Double?
+    public var size: Size
+    /// Has scheduled airline service.
+    public var scheduled: Bool
+
     public var id: String { code }
+
+    /// Great-circle distance in kilometres, if both have coordinates.
+    public func distanceKm(to other: Airport) -> Double? {
+        guard let la1 = latitude, let lo1 = longitude, let la2 = other.latitude, let lo2 = other.longitude else { return nil }
+        let r = 6371.0
+        let dLat = (la2 - la1) * .pi / 180, dLon = (lo2 - lo1) * .pi / 180
+        let a = sin(dLat / 2) * sin(dLat / 2)
+            + cos(la1 * .pi / 180) * cos(la2 * .pi / 180) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * r * asin(min(1, sqrt(a)))
+    }
 }
 
 public struct Airline: Hashable, Sendable, Identifiable {
@@ -12,10 +32,27 @@ public struct Airline: Hashable, Sendable, Identifiable {
     public var id: String { code }
 }
 
-/// Airport and airline names bundled from fli's data files.
+/// Airport and airline reference data. Names come from fli's data files;
+/// coordinates and cities from OurAirports (public domain).
 public enum Directory {
-    public static let airports: [Airport] = load("airports").map { Airport(code: $0.0, name: $0.1) }
-    public static let airlines: [Airline] = load("airlines").map { Airline(code: $0.0, name: $0.1) }
+    public static let airports: [Airport] = {
+        let geo = Dictionary(load("airport_geo", columns: 7).map { ($0[0], $0) }, uniquingKeysWith: { a, _ in a })
+        return load("airports", columns: 2).map { row in
+            let g = geo[row[0]]
+            return Airport(
+                code: row[0],
+                name: row[1],
+                city: g.flatMap { $0[3].isEmpty ? nil : $0[3] },
+                country: g?[4],
+                latitude: g.flatMap { Double($0[1]) },
+                longitude: g.flatMap { Double($0[2]) },
+                size: g.flatMap { Airport.Size(rawValue: $0[5]) } ?? .small,
+                scheduled: g?[6] == "1"
+            )
+        }
+    }()
+
+    public static let airlines: [Airline] = load("airlines", columns: 2).map { Airline(code: $0[0], name: $0[1]) }
 
     private static let airportsByCode = Dictionary(airports.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a })
     private static let airlinesByCode = Dictionary(airlines.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a })
@@ -23,31 +60,51 @@ public enum Directory {
     public static func airport(_ code: String) -> Airport? { airportsByCode[code.uppercased()] }
     public static func airline(_ code: String) -> Airline? { airlinesByCode[code.uppercased()] }
 
-    /// Simple search for autocomplete: exact code first, then name matches.
+    /// Autocomplete: exact code, then code prefix / city / name matches.
+    /// Airports with scheduled service and bigger airports rank first.
     public static func searchAirports(_ text: String, limit: Int = 20) -> [Airport] {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return [] }
         let upper = q.uppercased()
-        var results: [Airport] = []
-        if let exact = airport(upper) { results.append(exact) }
-        for a in airports where a.code != upper {
-            if a.code.hasPrefix(upper) || a.name.localizedCaseInsensitiveContains(q) {
-                results.append(a)
-                if results.count >= limit { break }
-            }
+        func score(_ a: Airport) -> Int? {
+            var s: Int
+            if a.code == upper { s = 1000 }
+            else if a.code.hasPrefix(upper) { s = 500 }
+            else if a.city?.localizedCaseInsensitiveContains(q) == true { s = 300 }
+            else if a.name.localizedCaseInsensitiveContains(q) { s = 200 }
+            else { return nil }
+            if a.scheduled { s += 50 }
+            switch a.size { case .large: s += 30; case .medium: s += 15; case .small: break }
+            return s
         }
-        return results
+        return airports
+            .compactMap { a in score(a).map { (a, $0) } }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.code < $1.0.code }
+            .prefix(limit)
+            .map(\.0)
     }
 
-    private static func load(_ name: String) -> [(String, String)] {
+    /// Major commercial airports (scheduled service, large) within
+    /// `radiusKm` of `code`, nearest first, excluding `code` itself.
+    public static func nearbyAirports(to code: String, radiusKm: Double = 120, limit: Int = 3) -> [Airport] {
+        guard let center = airport(code) else { return [] }
+        return airports
+            // Only "large" — the medium class includes GA fields like SQL and TEB.
+            .filter { $0.code != center.code && $0.scheduled && $0.size == .large }
+            .compactMap { a in center.distanceKm(to: a).flatMap { $0 <= radiusKm ? (a, $0) : nil } }
+            .sorted { $0.1 < $1.1 }
+            .prefix(limit)
+            .map(\.0)
+    }
+
+    private static func load(_ name: String, columns: Int) -> [[String]] {
         guard let url = Bundle.module.url(forResource: name, withExtension: "csv"),
               let text = try? String(contentsOf: url, encoding: .utf8)
         else { return [] }
         return text.split(whereSeparator: \.isNewline).dropFirst().compactMap { line in
-            let parts = line.split(separator: ",", maxSplits: 1)
-            guard parts.count == 2 else { return nil }
-            let name = parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "\" "))
-            return (String(parts[0]), name)
+            let parts = line.split(separator: ",", maxSplits: columns - 1, omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) }
+            return parts.count == columns ? parts : nil
         }
     }
 }

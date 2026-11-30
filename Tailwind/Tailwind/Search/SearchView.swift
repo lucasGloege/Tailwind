@@ -42,8 +42,28 @@ struct SearchView: View {
             }
 
             Section {
+                NavigationLink {
+                    TimeWindowEditor(title: model.isRoundTrip ? "Outbound times" : "Flight times",
+                                     window: $model.outboundWindow)
+                } label: {
+                    LabeledContent(model.isRoundTrip ? "Outbound" : "Times",
+                                   value: TimeWindowText.summary(model.outboundWindow))
+                }
+                if model.isRoundTrip {
+                    NavigationLink {
+                        TimeWindowEditor(title: "Return times", window: $model.returnWindow)
+                    } label: {
+                        LabeledContent("Return", value: TimeWindowText.summary(model.returnWindow))
+                    }
+                }
+                Toggle("Check nearby airports", isOn: $model.includeNearby)
+            } header: {
+                Text("Options")
+            }
+
+            Section {
                 Button {
-                    if let query = model.query { path.append(.outbound(query)) }
+                    if let query = model.query { path.append(.outbound(query, includeNearby: model.includeNearby)) }
                 } label: {
                     Text("Search flights")
                         .font(.headline)

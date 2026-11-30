@@ -9,6 +9,10 @@ final class SearchModel {
     var isRoundTrip = true
     var departDate = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now
     var returnDate = Calendar.current.date(byAdding: .day, value: 21, to: .now) ?? .now
+    var outboundWindow = TimeWindow()
+    var returnWindow = TimeWindow()
+    /// Also look for cheaper flights from/to nearby airports.
+    var includeNearby = true
 
     var canSearch: Bool { query != nil }
 
@@ -18,7 +22,9 @@ final class SearchModel {
             origins: [origin.code],
             destinations: [destination.code],
             departureDate: LocalDate(departDate),
-            returnDate: isRoundTrip ? LocalDate(returnDate) : nil
+            returnDate: isRoundTrip ? LocalDate(returnDate) : nil,
+            outboundWindow: outboundWindow,
+            returnWindow: isRoundTrip ? returnWindow : TimeWindow()
         )
     }
 

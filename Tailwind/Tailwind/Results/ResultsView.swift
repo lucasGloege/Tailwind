@@ -5,8 +5,12 @@ import SwiftUI
 struct ResultsView: View {
     let query: FlightQuery
     let outbound: Flight?
+    var includeNearby = false
 
     @State private var state: LoadState = .loading
+    /// Cheaper options using nearby airports (outbound only).
+    @State private var nearby: [Flight] = []
+    @State private var loadingNearby = false
     @State private var sort: SortMode = .cheapest
 
     enum LoadState {
@@ -83,10 +87,60 @@ struct ResultsView: View {
                             }
                         }
                     }
+
+                    nearbySection(cheapest: results.cheapestFirst.first?.price)
                 }
                 .refreshable { await load() }
             }
         }
+    }
+
+    @ViewBuilder
+    private func nearbySection(cheapest: Double?) -> some View {
+        if loadingNearby {
+            Section("Nearby airports") {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Checking nearby airports…").foregroundStyle(.secondary)
+                }
+            }
+        } else if !nearby.isEmpty {
+            Section {
+                ForEach(nearby) { flight in
+                    NavigationLink(value: nextRoute(for: flight, query: narrowedQuery(for: flight))) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Text("\(flight.origin ?? "") → \(flight.destination ?? "")")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                                if let cheapest, let price = flight.price, price < cheapest {
+                                    Text("Save \(Format.price(cheapest - price, currency: flight.currency))")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.green)
+                                }
+                            }
+                            FlightRow(flight: flight)
+                        }
+                    }
+                }
+            } header: {
+                Text("Cheaper from nearby airports")
+            } footer: {
+                if query.tripType == .roundTrip {
+                    Text("Round-trip prices assume returning between the same airports and may change slightly.")
+                }
+            }
+        }
+    }
+
+    /// The query re-pointed at the exact airports a nearby flight uses.
+    private func narrowedQuery(for flight: Flight) -> FlightQuery {
+        var q = query
+        if let o = flight.origin { q.origins = [o] }
+        if let d = flight.destination { q.destinations = [d] }
+        return q
     }
 
     private var title: String {
@@ -104,10 +158,29 @@ struct ResultsView: View {
         return "\(date) · \(count) flight\(count == 1 ? "" : "s")"
     }
 
-    private func nextRoute(for flight: Flight) -> Route {
+    private func nextRoute(for flight: Flight, query: FlightQuery? = nil) -> Route {
+        let query = query ?? self.query
         if let outbound { return .summary(query, [outbound, flight]) }
         if query.tripType == .roundTrip { return .returns(query, flight) }
         return .summary(query, [flight])
+    }
+
+    private func loadNearby(cheapest: Double?) async {
+        loadingNearby = true
+        defer { loadingNearby = false }
+        guard let results = try? await flightClient.searchNearby(query) else {
+            nearby = []
+            return
+        }
+        // Only worth showing when it beats the cheapest exact-airport fare.
+        nearby = Array(
+            results.cheapestFirst
+                .filter { f in
+                    guard let p = f.price else { return false }
+                    return cheapest.map { p < $0 } ?? true
+                }
+                .prefix(5)
+        )
     }
 
     private func load() async {
@@ -119,6 +192,9 @@ struct ResultsView: View {
                 results = try await flightClient.searchOutbound(query)
             }
             state = .loaded(results)
+            if includeNearby && outbound == nil {
+                await loadNearby(cheapest: results.cheapestFirst.first?.price)
+            }
         } catch is CancellationError {
             // View went away mid-load; it reloads when it comes back.
         } catch let error as URLError where error.code == .cancelled {
