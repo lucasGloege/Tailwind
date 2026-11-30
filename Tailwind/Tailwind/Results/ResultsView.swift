@@ -14,6 +14,8 @@ struct ResultsView: View {
     @State private var nearby: [Flight] = []
     @State private var loadingNearby = false
     @State private var sort: SortMode = .cheapest
+    /// When set, only flights entirely on this airline are listed.
+    @State private var airlineFilter: String?
 
     enum LoadState {
         case loading
@@ -60,10 +62,14 @@ struct ResultsView: View {
 
         case let .loaded(results):
             let preference = prefs.settings.airlinePreference
-            let flights = sort == .cheapest
+            let allRanked = sort == .cheapest
                 ? results.flights.rankedCheapest(with: preference)
                 : results.flights.rankedBest(with: preference)
-            if flights.isEmpty {
+            let flights = airlineFilter.map { code in
+                allRanked.filter { $0.flight.legs.allSatisfy { $0.airlineCode == code } }
+            } ?? allRanked
+            let strip = favoriteStrip(allRanked)
+            if allRanked.isEmpty {
                 ContentUnavailableView("No flights found", systemImage: "airplane",
                                        description: Text("Try different dates or airports."))
             } else {
@@ -77,6 +83,43 @@ struct ResultsView: View {
                         .listRowInsets(EdgeInsets())
                     } footer: {
                         Text(subtitle(count: flights.count))
+                    }
+
+                    if !strip.isEmpty {
+                        Section {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 10) {
+                                    ForEach(strip, id: \.code) { item in
+                                        FavoriteAirlineTile(
+                                            code: item.code,
+                                            price: Format.price(item.price, currency: query.currency),
+                                            selected: airlineFilter == item.code
+                                        ) {
+                                            withAnimation(.snappy) {
+                                                airlineFilter = airlineFilter == item.code ? nil : item.code
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 2)
+                            }
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                        } header: {
+                            Text("Your airlines")
+                        }
+                    }
+
+                    if let airlineFilter {
+                        Section {
+                            HStack {
+                                Text("Showing \(AirlineBrand.name(for: airlineFilter)) only")
+                                    .font(.subheadline.bold())
+                                Spacer()
+                                Button("Show all") { withAnimation(.snappy) { self.airlineFilter = nil } }
+                                    .font(.subheadline)
+                            }
+                        }
                     }
 
                     if let outbound {
@@ -93,10 +136,26 @@ struct ResultsView: View {
                         }
                     }
 
-                    nearbySection(cheapest: results.cheapestFirst.first?.price)
+                    if airlineFilter == nil {
+                        nearbySection(cheapest: results.cheapestFirst.first?.price)
+                    }
                 }
                 .refreshable { await load() }
             }
+        }
+    }
+
+    /// Cheapest fare per favorite airline that flies this route and isn't
+    /// already boosted to the top (in the order the user picked them).
+    private func favoriteStrip(_ ranked: [RankedFlight]) -> [StripItem] {
+        let boostedAirlines = Set(ranked.filter(\.isBoosted).flatMap { $0.flight.airlineCodes })
+        return prefs.settings.favoriteAirlines.compactMap { code in
+            guard !boostedAirlines.contains(code) else { return nil }
+            let prices = ranked
+                .map(\.flight)
+                .filter { f in !f.legs.isEmpty && f.legs.allSatisfy { $0.airlineCode == code } }
+                .compactMap(\.price)
+            return prices.min().map { StripItem(code: code, price: $0) }
         }
     }
 
@@ -207,5 +266,46 @@ struct ResultsView: View {
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+}
+
+private struct StripItem: Hashable {
+    let code: String
+    let price: Double
+}
+
+/// Brand-colored tile in the "Your airlines" strip.
+private struct FavoriteAirlineTile: View {
+    let code: String
+    let price: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                AirlineLogo(code: code, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(AirlineBrand.name(for: code))
+                        .font(.subheadline.weight(.heavy))
+                        .lineLimit(1)
+                    Text("from \(price)")
+                        .font(.caption.weight(.semibold))
+                        .opacity(0.9)
+                }
+                .foregroundStyle(AirlineBrand.textColor(for: code))
+            }
+            .padding(.vertical, 10)
+            .padding(.leading, 10)
+            .padding(.trailing, 14)
+            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 2.5)
+            }
+            .scaleEffect(selected ? 1.03 : 1)
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: selected)
     }
 }
