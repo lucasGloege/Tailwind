@@ -19,7 +19,7 @@ final class FlightKitTests: XCTestCase {
         let q = FlightQuery(
             origins: ["SJC"], destinations: ["JFK"],
             departureDate: LocalDate("2026-12-12")!, returnDate: LocalDate("2026-12-15")!,
-            passengers: Passengers(adults: 2), maxStops: .nonstop
+            passengers: Passengers(adults: 2), maxStops: .oneOrFewer
         )
         let leg = FlightLeg(
             airlineCode: "B6", flightNumber: "1234", operatingAirlineCode: nil,
