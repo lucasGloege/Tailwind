@@ -69,12 +69,12 @@ struct CompareView: View {
                     GridRow(alignment: .top) {
                         Text(row.label)
                             .font(.caption.bold())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.secondary)
                             .frame(width: 90, alignment: .leading)
                         ForEach(Array(row.values.enumerated()), id: \.offset) { i, value in
                             Text(value)
                                 .font(.subheadline.weight(row.best == i ? .bold : .regular))
-                                .foregroundStyle(row.best == i ? Color.green : Color.primary)
+                                .foregroundStyle(row.best == i ? Theme.priceDown : Color.primary)
                                 .frame(width: 180, alignment: .leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -84,6 +84,8 @@ struct CompareView: View {
             }
             .padding()
         }
+        .scrollIndicators(.hidden)
+        .screenBackground()
         .navigationTitle("Compare")
         .navigationBarTitleDisplayMode(.inline)
     }

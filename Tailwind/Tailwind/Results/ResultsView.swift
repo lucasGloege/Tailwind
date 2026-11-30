@@ -17,6 +17,7 @@ struct ResultsView: View {
     @State private var sort: SortMode = .cheapest
     /// When set, only flights entirely on this airline are listed.
     @State private var airlineFilter: String?
+    @State private var savedPing = 0
 
     enum LoadState {
         case loading
@@ -24,29 +25,64 @@ struct ResultsView: View {
         case failed(String)
     }
 
-    enum SortMode: String, CaseIterable, Identifiable {
-        case cheapest = "Cheapest"
-        case best = "Best"
-        var id: String { rawValue }
+    enum SortMode: Hashable {
+        case cheapest, best
     }
 
     private var isReturnLeg: Bool { outbound != nil }
 
     var body: some View {
-        content
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .task {
-                if case .loading = state { await load() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                PillSegmented(
+                    options: [(value: SortMode.cheapest, title: "Cheapest"), (value: SortMode.best, title: "Best")],
+                    selection: $sort
+                )
+                .disabled(!isLoaded)
+                .opacity(isLoaded ? 1 : 0.5)
+
+                content
             }
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 4)
+            .padding(.bottom, 32)
+        }
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .refreshable { await load() }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(title).font(.headline)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.secondary)
+                        .contentTransition(.numericText())
+                }
+            }
+        }
+        .task {
+            if case .loading = state { await load() }
+        }
+        .sensoryFeedback(.success, trigger: savedPing)
     }
+
+    private var isLoaded: Bool {
+        if case .loaded = state { return true }
+        return false
+    }
+
+    // MARK: Content
 
     @ViewBuilder
     private var content: some View {
         switch state {
         case .loading:
-            ProgressView(isReturnLeg ? "Finding return flights…" : "Finding flights…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 8) {
+                ForEach(0..<7, id: \.self) { _ in SkeletonCard() }
+            }
+            .transition(.opacity)
 
         case let .failed(message):
             ContentUnavailableView {
@@ -55,97 +91,194 @@ struct ResultsView: View {
                 Text(message)
             } actions: {
                 Button("Try again") {
-                    state = .loading
+                    withAnimation(Theme.spring) { state = .loading }
                     Task { await load() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryButtonStyle())
+                .frame(width: 180)
             }
+            .padding(.top, 40)
 
         case let .loaded(results):
-            let preference = prefs.settings.airlinePreference
-            let allRanked = sort == .cheapest
-                ? results.flights.rankedCheapest(with: preference)
-                : results.flights.rankedBest(with: preference)
-            let flights = airlineFilter.map { code in
-                allRanked.filter { $0.flight.legs.allSatisfy { $0.airlineCode == code } }
-            } ?? allRanked
-            let strip = favoriteStrip(allRanked)
-            if allRanked.isEmpty {
-                ContentUnavailableView("No flights found", systemImage: "airplane",
-                                       description: Text("Try different dates or airports."))
-            } else {
-                List {
-                    Section {
-                        Picker("Sort", selection: $sort) {
-                            ForEach(SortMode.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    } footer: {
-                        Text(subtitle(count: flights.count))
-                    }
+            loaded(results)
+        }
+    }
 
-                    if !strip.isEmpty {
-                        Section {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 10) {
-                                    ForEach(strip, id: \.code) { item in
-                                        FavoriteAirlineTile(
-                                            code: item.code,
-                                            price: Format.price(item.price, currency: query.currency),
-                                            selected: airlineFilter == item.code
-                                        ) {
-                                            withAnimation(.snappy) {
-                                                airlineFilter = airlineFilter == item.code ? nil : item.code
-                                            }
-                                        }
+    @ViewBuilder
+    private func loaded(_ results: SearchResults) -> some View {
+        let preference = prefs.settings.airlinePreference
+        let allRanked = sort == .cheapest
+            ? results.flights.rankedCheapest(with: preference)
+            : results.flights.rankedBest(with: preference)
+        let flights = airlineFilter.map { code in
+            allRanked.filter { $0.flight.legs.allSatisfy { $0.airlineCode == code } }
+        } ?? allRanked
+        let cheapestID = results.cheapestFirst.first?.id
+        let strip = favoriteStrip(allRanked)
+
+        if allRanked.isEmpty {
+            ContentUnavailableView("No flights found", systemImage: "airplane",
+                                   description: Text("Try different dates, times or airports."))
+                .padding(.top, 40)
+        } else {
+            if !strip.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Your airlines")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondary)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(strip, id: \.code) { item in
+                                FavoriteAirlineTile(
+                                    code: item.code,
+                                    price: Format.price(item.price, currency: query.currency),
+                                    selected: airlineFilter == item.code
+                                ) {
+                                    withAnimation(Theme.spring) {
+                                        airlineFilter = airlineFilter == item.code ? nil : item.code
                                     }
                                 }
-                                .padding(.horizontal, 2)
-                            }
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
-                        } header: {
-                            Text("Your airlines")
-                        }
-                    }
-
-                    if let airlineFilter {
-                        Section {
-                            HStack {
-                                Text("Showing \(AirlineBrand.name(for: airlineFilter)) only")
-                                    .font(.subheadline.bold())
-                                Spacer()
-                                Button("Show all") { withAnimation(.snappy) { self.airlineFilter = nil } }
-                                    .font(.subheadline)
                             }
                         }
                     }
-
-                    if let outbound {
-                        Section("Your outbound") {
-                            FlightRow(flight: outbound, showPrice: false)
-                        }
-                    }
-
-                    Section(isReturnLeg ? "Returns · round-trip prices" : sectionTitle) {
-                        ForEach(flights) { ranked in
-                            NavigationLink(value: nextRoute(for: ranked.flight)) {
-                                FlightRow(flight: ranked.flight, ranking: ranked)
-                            }
-                            .swipeActions(edge: .leading) { saveAction(for: ranked.flight, query: query) }
-                        }
-                    }
-
-                    if airlineFilter == nil {
-                        nearbySection(cheapest: results.cheapestFirst.first?.price)
-                    }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
                 }
-                .refreshable { await load() }
+                .transition(.opacity)
+            }
+
+            if let airlineFilter {
+                HStack {
+                    Text("Showing \(AirlineBrand.name(for: airlineFilter)) only")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Show all") { withAnimation(Theme.spring) { self.airlineFilter = nil } }
+                        .font(.subheadline)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .card()
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+
+            if let outbound {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Your outbound")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondary)
+                    FlightCard(flight: outbound, showPrice: false)
+                        .opacity(0.85)
+                }
+            }
+
+            Text(isReturnLeg ? "Returns · round-trip prices" : sectionTitle)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondary)
+                .padding(.top, 2)
+
+            LazyVStack(spacing: 8) {
+                ForEach(Array(flights.enumerated()), id: \.element.id) { index, ranked in
+                    flightLink(ranked.flight, ranking: ranked, query: query,
+                               isCheapest: sort == .cheapest && ranked.flight.id == cheapestID && airlineFilter == nil)
+                        .staggeredAppear(index: index)
+                }
+            }
+            .animation(Theme.spring, value: sort)
+            .animation(Theme.spring, value: airlineFilter)
+
+            if airlineFilter == nil {
+                nearbySection(cheapest: results.cheapestFirst.first?.price)
             }
         }
     }
+
+    private func flightLink(_ flight: Flight, ranking: RankedFlight? = nil, query: FlightQuery,
+                            isCheapest: Bool = false, badge: AnyView? = nil) -> some View {
+        NavigationLink(value: nextRoute(for: flight, query: query)) {
+            FlightCard(flight: flight, ranking: ranking, isCheapest: isCheapest, badge: badge)
+        }
+        .buttonStyle(PressableStyle())
+        .zoomSource(id: flight.id)
+        .contextMenu { saveMenu(for: flight, query: query) }
+    }
+
+    // MARK: Nearby
+
+    @ViewBuilder
+    private func nearbySection(cheapest: Double?) -> some View {
+        if loadingNearby {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Checking nearby airports…")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+            }
+            .padding(.top, 8)
+            .transition(.opacity)
+        } else if !nearby.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Cheaper from nearby airports")
+                    .font(.title3.bold())
+                    .padding(.top, 12)
+                ForEach(Array(nearby.enumerated()), id: \.element.id) { index, flight in
+                    flightLink(flight, query: narrowedQuery(for: flight), badge: AnyView(nearbyBadge(flight, cheapest: cheapest)))
+                        .staggeredAppear(index: index)
+                }
+                if query.tripType == .roundTrip {
+                    Text("Round-trip prices assume returning between the same airports and may change slightly.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.tertiary)
+                }
+            }
+            .transition(.opacity)
+        }
+    }
+
+    private func nearbyBadge(_ flight: Flight, cheapest: Double?) -> some View {
+        HStack(spacing: 6) {
+            Text("\(flight.origin ?? "") → \(flight.destination ?? "")")
+                .font(.caption2.bold())
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Theme.accentSoft, in: Capsule())
+            if let cheapest, let price = flight.price, price < cheapest {
+                Text("Save \(Format.price(cheapest - price, currency: flight.currency))")
+                    .font(.caption2.bold())
+                    .foregroundStyle(Theme.priceDown)
+            }
+        }
+    }
+
+    /// The query re-pointed at the exact airports a nearby flight uses.
+    private func narrowedQuery(for flight: Flight) -> FlightQuery {
+        var q = query
+        if let o = flight.origin { q.origins = [o] }
+        if let d = flight.destination { q.destinations = [d] }
+        return q
+    }
+
+    // MARK: Saving
+
+    /// The full trip this card completes, if tapping it would finish the trip
+    /// (one-way results, or the return list). `nil` for round-trip outbounds.
+    private func completedTrip(_ flight: Flight, query: FlightQuery) -> [Flight]? {
+        if let outbound { return [outbound, flight] }
+        return query.tripType == .oneWay ? [flight] : nil
+    }
+
+    @ViewBuilder
+    private func saveMenu(for flight: Flight, query: FlightQuery) -> some View {
+        if let trip = completedTrip(flight, query: query) {
+            let saved = library.isSaved(trip)
+            Button(saved ? "Remove from Saved" : "Save trip", systemImage: saved ? "star.slash" : "star") {
+                withAnimation(Theme.spring) { library.toggle(query: query, flights: trip) }
+                savedPing += 1
+            }
+        }
+    }
+
+    // MARK: Favorite airlines strip
 
     /// Cheapest fare per favorite airline that flies this route and isn't
     /// already boosted to the top (in the order the user picked them).
@@ -161,74 +294,7 @@ struct ResultsView: View {
         }
     }
 
-    @ViewBuilder
-    private func nearbySection(cheapest: Double?) -> some View {
-        if loadingNearby {
-            Section("Nearby airports") {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Checking nearby airports…").foregroundStyle(.secondary)
-                }
-            }
-        } else if !nearby.isEmpty {
-            Section {
-                ForEach(nearby) { flight in
-                    NavigationLink(value: nextRoute(for: flight, query: narrowedQuery(for: flight))) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Text("\(flight.origin ?? "") → \(flight.destination ?? "")")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(Color.accentColor.opacity(0.15), in: Capsule())
-                                if let cheapest, let price = flight.price, price < cheapest {
-                                    Text("Save \(Format.price(cheapest - price, currency: flight.currency))")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(.green)
-                                }
-                            }
-                            FlightRow(flight: flight)
-                        }
-                    }
-                    .swipeActions(edge: .leading) { saveAction(for: flight, query: narrowedQuery(for: flight)) }
-                }
-            } header: {
-                Text("Cheaper from nearby airports")
-            } footer: {
-                if query.tripType == .roundTrip {
-                    Text("Round-trip prices assume returning between the same airports and may change slightly.")
-                }
-            }
-        }
-    }
-
-    /// The full trip this row completes, if tapping it would finish the trip
-    /// (one-way results, or the return list). `nil` for round-trip outbounds.
-    private func completedTrip(_ flight: Flight, query: FlightQuery) -> [Flight]? {
-        if let outbound { return [outbound, flight] }
-        return query.tripType == .oneWay ? [flight] : nil
-    }
-
-    @ViewBuilder
-    private func saveAction(for flight: Flight, query: FlightQuery) -> some View {
-        if let trip = completedTrip(flight, query: query) {
-            let saved = library.isSaved(trip)
-            Button {
-                withAnimation { library.toggle(query: query, flights: trip) }
-            } label: {
-                Label(saved ? "Unsave" : "Save", systemImage: saved ? "star.slash" : "star.fill")
-            }
-            .tint(.yellow)
-        }
-    }
-
-    /// The query re-pointed at the exact airports a nearby flight uses.
-    private func narrowedQuery(for flight: Flight) -> FlightQuery {
-        var q = query
-        if let o = flight.origin { q.origins = [o] }
-        if let d = flight.destination { q.destinations = [d] }
-        return q
-    }
+    // MARK: Text
 
     private var title: String {
         let from = query.origins.joined(separator: "/")
@@ -236,31 +302,36 @@ struct ResultsView: View {
         return isReturnLeg ? "\(to) → \(from)" : "\(from) → \(to)"
     }
 
+    private var subtitle: String {
+        let date = isReturnLeg ? query.returnDate?.displayString ?? "" : query.departureDate.displayString
+        let trip = query.tripType == .roundTrip ? "Round trip" : "One way"
+        if case let .loaded(results) = state {
+            let n = results.flights.count
+            return "\(date) · \(trip) · \(n) flight\(n == 1 ? "" : "s")"
+        }
+        return "\(date) · \(trip)"
+    }
+
     private var sectionTitle: String {
         query.tripType == .roundTrip ? "Outbound · round-trip prices" : "Flights"
     }
 
-    private func subtitle(count: Int) -> String {
-        let date = isReturnLeg ? query.returnDate?.displayString ?? "" : query.departureDate.displayString
-        return "\(date) · \(count) flight\(count == 1 ? "" : "s")"
-    }
-
-    private func nextRoute(for flight: Flight, query: FlightQuery? = nil) -> Route {
-        let query = query ?? self.query
+    private func nextRoute(for flight: Flight, query: FlightQuery) -> Route {
         if let outbound { return .summary(query, [outbound, flight]) }
         if query.tripType == .roundTrip { return .returns(query, flight) }
         return .summary(query, [flight])
     }
 
+    // MARK: Loading
+
     private func loadNearby(cheapest: Double?) async {
-        loadingNearby = true
-        defer { loadingNearby = false }
+        withAnimation(Theme.spring) { loadingNearby = true }
         guard let results = try? await flightClient.searchNearby(query) else {
-            nearby = []
+            withAnimation(Theme.spring) { nearby = []; loadingNearby = false }
             return
         }
         // Only worth showing when it beats the cheapest exact-airport fare.
-        nearby = Array(
+        let cheaper = Array(
             results.cheapestFirst
                 .filter { f in
                     guard let p = f.price else { return false }
@@ -268,6 +339,10 @@ struct ResultsView: View {
                 }
                 .prefix(5)
         )
+        withAnimation(Theme.spring) {
+            nearby = cheaper
+            loadingNearby = false
+        }
     }
 
     private func load() async {
@@ -278,7 +353,7 @@ struct ResultsView: View {
             } else {
                 results = try await flightClient.searchOutbound(query)
             }
-            state = .loaded(results)
+            withAnimation(Theme.spring) { state = .loaded(results) }
             if includeNearby && outbound == nil {
                 await loadNearby(cheapest: results.cheapestFirst.first?.price)
             }
@@ -287,7 +362,7 @@ struct ResultsView: View {
         } catch let error as URLError where error.code == .cancelled {
             // Same as above.
         } catch {
-            state = .failed(error.localizedDescription)
+            withAnimation(Theme.spring) { state = .failed(error.localizedDescription) }
         }
     }
 }
@@ -306,29 +381,29 @@ private struct FavoriteAirlineTile: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                AirlineLogo(code: code, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 8) {
+                AirlineLogo(code: code, size: 26)
+                VStack(alignment: .leading, spacing: 0) {
                     Text(AirlineBrand.name(for: code))
-                        .font(.subheadline.weight(.heavy))
+                        .font(.footnote.weight(.bold))
                         .lineLimit(1)
                     Text("from \(price)")
-                        .font(.caption.weight(.semibold))
+                        .font(.caption2.weight(.medium))
                         .opacity(0.9)
                 }
                 .foregroundStyle(AirlineBrand.textColor(for: code))
             }
-            .padding(.vertical, 10)
-            .padding(.leading, 10)
-            .padding(.trailing, 14)
-            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.vertical, 6)
+            .padding(.leading, 6)
+            .padding(.trailing, 12)
+            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 2.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 2)
             }
-            .scaleEffect(selected ? 1.03 : 1)
+            .scaleEffect(selected ? 1.04 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: selected)
     }
 }

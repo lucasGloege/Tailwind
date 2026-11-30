@@ -14,7 +14,7 @@ struct SavedTripTile: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 if let airline = trip.mainAirline {
-                    AirlineLogo(code: airline, size: 34)
+                    AirlineLogo(code: airline, size: 28)
                 }
                 Spacer()
                 if selecting {
@@ -27,29 +27,29 @@ struct SavedTripTile: View {
                 }
             }
 
-            Spacer(minLength: 14)
+            Spacer(minLength: 12)
 
             Text("\(trip.origin) → \(trip.destination)")
-                .font(.system(size: 26, weight: .heavy))
+                .font(.system(size: 19, weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(dates)
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.medium))
                 .opacity(0.9)
                 .lineLimit(1)
             Text(detail)
-                .font(.caption)
+                .font(.caption2)
                 .opacity(0.75)
                 .lineLimit(1)
                 .padding(.top, 2)
         }
         .foregroundStyle(fg)
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
-        .background(bg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading)
+        .background(bg, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 3)
+            RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
+                .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 2.5)
         }
         .opacity(trip.isPast ? 0.6 : 1)
         .scaleEffect(selected ? 0.97 : 1)
@@ -58,13 +58,14 @@ struct SavedTripTile: View {
     private var priceBlock: some View {
         VStack(alignment: .trailing, spacing: 3) {
             Text(Format.price(trip.currentPrice, currency: trip.currency))
-                .font(.headline.weight(.heavy))
+                .font(.subheadline.weight(.bold))
+                .contentTransition(.numericText())
                 .strikethrough(trip.unavailable)
             if trip.unavailable {
                 pill("Gone", color: .black.opacity(0.35))
             } else if let change = trip.priceChange {
                 pill((change > 0 ? "▲ " : "▼ ") + Format.price(abs(change), currency: trip.currency),
-                     color: change > 0 ? .red : .green)
+                     color: change > 0 ? Theme.priceUp : Theme.priceDown)
             }
         }
     }

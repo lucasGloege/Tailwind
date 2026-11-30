@@ -36,6 +36,7 @@ struct RootView: View {
     @State private var search = SearchModel()
     @State private var prefs = UserPrefs()
     @State private var library = LibraryStore()
+    @Namespace private var zoom
 
     private var showOnboarding: Binding<Bool> {
         Binding(get: { !prefs.settings.hasOnboarded }, set: { _ in })
@@ -60,6 +61,9 @@ struct RootView: View {
                 SettingsView(showsDone: false)
             }
         }
+        .tint(Theme.accent)
+        .preferredColorScheme(.dark)
+        .environment(\.zoomNamespace, zoom)
         .environment(prefs)
         .environment(library)
         .onAppear { applyHomeAirport() }
@@ -71,6 +75,8 @@ struct RootView: View {
                 tab = .search
             }
             .environment(prefs)
+            .tint(Theme.accent)
+            .preferredColorScheme(.dark)
             .interactiveDismissDisabled()
         }
     }
@@ -84,6 +90,7 @@ struct RootView: View {
             ResultsView(query: query, outbound: outbound)
         case let .summary(query, flights):
             TripSummaryView(query: query, flights: flights)
+                .zoomDestination(id: flights.last?.id ?? "")
         case let .compare(trips):
             CompareView(trips: trips)
         }

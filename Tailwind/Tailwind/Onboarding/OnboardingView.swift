@@ -44,6 +44,8 @@ struct OnboardingView: View {
             bottomBar
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: step)
+        .screenBackground()
+        .sensoryFeedback(.impact(weight: .light), trigger: step)
     }
 
     // MARK: Pieces
@@ -52,11 +54,11 @@ struct OnboardingView: View {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: "airplane.departure")
-                .font(.system(size: 72, weight: .bold))
+                .font(.system(size: 60, weight: .bold))
                 .foregroundStyle(.tint)
                 .symbolEffect(.bounce, value: step)
             Text("Tailwind")
-                .font(.system(size: 48, weight: .heavy, design: .rounded))
+                .font(.system(size: 40, weight: .bold))
             Text("The cheapest way there.\nThe flights you actually want.")
                 .font(.title3)
                 .multilineTextAlignment(.center)
@@ -69,7 +71,7 @@ struct OnboardingView: View {
 
     private func page<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 34, weight: .heavy))
+            Text(title).font(.system(size: 28, weight: .bold))
             Text(subtitle).foregroundStyle(.secondary)
             content().padding(.top, 12)
         }
@@ -105,11 +107,11 @@ struct OnboardingView: View {
             } label: {
                 Text(buttonTitle)
                     .font(.headline)
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, 24)
+                    .contentTransition(.numericText())
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+            .buttonStyle(PrimaryButtonStyle())
+            .fixedSize()
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)

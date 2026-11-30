@@ -20,6 +20,16 @@ extension LocalDate {
     /// "Sat, Dec 20"
     var displayString: String { Self.mediumFormatter.string(from: utcStart) }
 
+    private static let shortFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.setLocalizedDateFormatFromTemplate("MMM d")
+        return f
+    }()
+
+    /// "Dec 20"
+    var shortString: String { Self.shortFormatter.string(from: utcStart) }
+
     /// Noon on this date in the phone's time zone (for DatePickers).
     var localNoon: Date {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? .now
@@ -44,6 +54,16 @@ enum Format {
         case 0: return "Nonstop"
         case 1: return "1 stop · \(flight.layovers.map(\.airport).joined(separator: ", "))"
         default: return "\(flight.stops) stops · \(flight.layovers.map(\.airport).joined(separator: ", "))"
+        }
+    }
+
+    /// "Nonstop", "1 stop SAN", "2 stops PHX, ORD"
+    static func stopsShort(_ flight: Flight) -> String {
+        let where_ = flight.layovers.map(\.airport).joined(separator: ", ")
+        switch flight.stops {
+        case 0: return "Nonstop"
+        case 1: return "1 stop \(where_)"
+        default: return "\(flight.stops) stops \(where_)"
         }
     }
 

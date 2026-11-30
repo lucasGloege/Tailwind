@@ -90,33 +90,33 @@ struct AirlineTile: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
-                    AirlineLogo(code: code, size: 40)
+                    AirlineLogo(code: code, size: 30)
                     Spacer()
                     Image(systemName: selected ? "checkmark.circle.fill" : "plus.circle")
-                        .font(.title2)
+                        .font(.title3)
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(AirlineBrand.textColor(for: code))
                         .contentTransition(.symbolEffect(.replace))
                 }
                 Spacer(minLength: 16)
                 Text(AirlineBrand.name(for: code))
-                    .font(.headline.weight(.heavy))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(AirlineBrand.textColor(for: code))
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
-            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+            .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
                     .strokeBorder(.white.opacity(selected ? 0.9 : 0), lineWidth: 3)
             }
             .opacity(selected ? 1 : 0.82)
             .scaleEffect(selected ? 1 : 0.97)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: selected)
     }
 }

@@ -1,7 +1,7 @@
 import FlightKit
 import SwiftUI
 
-/// The chosen itinerary with full leg detail and a Book button.
+/// The chosen itinerary: boarding-pass header, a timeline per flight, Book.
 struct TripSummaryView: View {
     let query: FlightQuery
     /// One flight for one-way; outbound + return for round trip.
@@ -16,120 +16,330 @@ struct TripSummaryView: View {
     private var total: Flight? { flights.last }
 
     var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Format.price(total?.price, currency: total?.currency ?? query.currency))
-                        .font(.largeTitle.bold())
-                    Text(flights.count > 1 ? "Round trip total" : "One way")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
+        ScrollView {
+            VStack(spacing: 12) {
+                BoardingPass(query: query, flights: flights, total: total)
 
-            ForEach(Array(flights.enumerated()), id: \.offset) { index, flight in
-                Section {
-                    ForEach(Array(flight.legs.enumerated()), id: \.offset) { legIndex, leg in
-                        LegView(leg: leg)
-                        if legIndex < flight.layovers.count {
-                            LayoverView(layover: flight.layovers[legIndex])
-                        }
+                ForEach(Array(flights.enumerated()), id: \.offset) { index, flight in
+                    FlightTimelineCard(
+                        label: flights.count > 1 ? (index == 0 ? "Outbound" : "Return") : "Flight",
+                        flight: flight,
+                        startExpanded: index == 0
+                    )
+                }
+
+                if flights.contains(where: \.isSeparateTickets) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Theme.warning)
+                        Text("Separate tickets. If you miss a connection, the next airline isn't required to rebook you.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondary)
                     }
-                    if flight.isSeparateTickets {
-                        Label {
-                            Text("Separate tickets. If you miss a connection, the next airline isn't required to rebook you.")
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        }
-                        .font(.footnote)
-                    }
-                } header: {
-                    Text(header(index: index, flight: flight))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
                 }
             }
-
-            Section {
-                Button {
-                    openURL(flightClient.bookingURL(for: flights, query: query))
-                } label: {
-                    Label("Book on Google Flights", systemImage: "arrow.up.right.square")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                openURL(flightClient.bookingURL(for: flights, query: query))
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Book on Google Flights")
+                    Image(systemName: "arrow.up.right")
+                        .font(.subheadline.weight(.bold))
                 }
-                .buttonStyle(.borderedProminent)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            .background {
+                LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .center)
+                    .ignoresSafeArea()
             }
         }
         .navigationTitle("Your trip")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(isSaved ? "Saved" : "Save", systemImage: isSaved ? "star.fill" : "star") {
-                    withAnimation(.snappy) { library.toggle(query: query, flights: flights) }
+                    withAnimation(Theme.spring) { library.toggle(query: query, flights: flights) }
                 }
-                .tint(.yellow)
+                .tint(isSaved ? Theme.star : .primary)
                 .symbolEffect(.bounce, value: isSaved)
                 .sensoryFeedback(.success, trigger: isSaved)
             }
         }
     }
-
-    private func header(index: Int, flight: Flight) -> String {
-        let label = flights.count > 1 ? (index == 0 ? "Outbound" : "Return") : "Flight"
-        let date = flight.departure?.date.displayString ?? ""
-        return "\(label) · \(date) · \(Format.duration(flight.durationMinutes))"
-    }
 }
 
-private struct LegView: View {
-    let leg: FlightLeg
+// MARK: - Boarding pass
+
+private struct BoardingPass: View {
+    let query: FlightQuery
+    let flights: [Flight]
+    let total: Flight?
+
+    private var origin: String { flights.first?.origin ?? query.origins.first ?? "" }
+    private var destination: String { flights.first?.destination ?? query.destinations.first ?? "" }
+
+    private func city(_ code: String) -> String {
+        Directory.airport(code)?.city ?? Directory.airport(code)?.name ?? ""
+    }
+
+    private var dates: String {
+        let dep = flights.first?.departure?.date.shortString ?? query.departureDate.shortString
+        if flights.count > 1, let ret = flights.last?.departure?.date.shortString { return "\(dep) – \(ret)" }
+        return dep
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 0) {
             HStack {
-                Text(leg.displayFlightNumber).font(.subheadline.bold())
-                Text(Directory.airline(leg.airlineCode)?.name ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                endpoint(code: origin, alignment: .leading)
                 Spacer()
-                Text(Format.duration(leg.durationMinutes))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Image(systemName: "airplane")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.accent)
+                Spacer()
+                endpoint(code: destination, alignment: .trailing)
             }
-            row(time: leg.departure, code: leg.departureAirport, name: leg.departureAirportName)
-            row(time: leg.arrival, code: leg.arrivalAirport, name: leg.arrivalAirportName)
-            let details = [leg.aircraft, leg.legroom].compactMap { $0 }
-            if !details.isEmpty {
-                Text(details.joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .background {
+                LinearGradient(colors: [Theme.accent.opacity(0.18), Theme.accent.opacity(0.03)], startPoint: .top, endPoint: .bottom)
             }
+
+            perforation
+
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(flights.count > 1 ? "Round trip" : "One way")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondary)
+                    Text(dates).font(.subheadline.weight(.semibold))
+                }
+                Spacer()
+                Text(Format.price(total?.price, currency: total?.currency ?? query.currency))
+                    .font(.title2.bold())
+                    .foregroundStyle(Theme.accent)
+                    .contentTransition(.numericText())
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 14)
         }
-        .padding(.vertical, 4)
+        .card(radius: Theme.Radius.tile)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
     }
 
-    private func row(time: LocalDateTime, code: String, name: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(time.timeString).font(.headline).frame(width: 84, alignment: .leading)
-            Text(code).font(.headline)
-            Text(name ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    private func endpoint(code: String, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 0) {
+            Text(code).font(.system(size: 28, weight: .bold)).tracking(-0.5)
+            Text(city(code)).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
+        }
+    }
+
+    /// Dashed tear line with the two half-circle notches.
+    private var perforation: some View {
+        ZStack {
+            DashLine()
+                .stroke(Theme.raised, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .frame(height: 1)
+                .padding(.horizontal, 14)
+            HStack {
+                Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: -8)
+                Spacer()
+                Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: 8)
+            }
+        }
+        .frame(height: 16)
+    }
+}
+
+private struct DashLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
         }
     }
 }
 
-private struct LayoverView: View {
-    let layover: Layover
+// MARK: - Timeline
+
+private struct TimelineNode: Identifiable {
+    enum Kind { case start, connection, end }
+
+    let id: Int
+    let time: LocalDateTime
+    let title: String
+    let detail: String?
+    let layover: Layover?
+    let kind: Kind
+}
+
+private struct FlightTimelineCard: View {
+    let label: String
+    let flight: Flight
+    @State private var expanded: Bool
+
+    init(label: String, flight: Flight, startExpanded: Bool) {
+        self.label = label
+        self.flight = flight
+        _expanded = State(initialValue: startExpanded)
+    }
+
+    private func place(_ code: String, fallback: String?) -> String {
+        "\(code) · \(Directory.airport(code)?.city ?? fallback ?? "")"
+    }
+
+    private func legDetail(_ leg: FlightLeg) -> String {
+        let airline = Directory.airline(leg.airlineCode)?.name ?? leg.airlineCode
+        let parts: [String?] = ["\(airline) \(leg.displayFlightNumber)", Format.duration(leg.durationMinutes), leg.aircraft]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var nodes: [TimelineNode] {
+        let legs = flight.legs
+        guard let first = legs.first, let last = legs.last else { return [] }
+        var nodes = [TimelineNode(
+            id: 0, time: first.departure,
+            title: place(first.departureAirport, fallback: first.departureAirportName),
+            detail: legDetail(first), layover: nil, kind: .start
+        )]
+        for i in legs.indices.dropFirst() {
+            let leg = legs[i]
+            nodes.append(TimelineNode(
+                id: i,
+                time: legs[i - 1].arrival,
+                title: place(leg.departureAirport, fallback: leg.departureAirportName),
+                detail: "\(leg.departure.timeString) · \(legDetail(leg))",
+                layover: i - 1 < flight.layovers.count ? flight.layovers[i - 1] : nil,
+                kind: .connection
+            ))
+        }
+        nodes.append(TimelineNode(
+            id: legs.count, time: last.arrival,
+            title: place(last.arrivalAirport, fallback: last.arrivalAirportName),
+            detail: nil, layover: nil, kind: .end
+        ))
+        return nodes
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "clock")
-            Text("\(Format.duration(layover.durationMinutes)) layover · \(layover.city ?? layover.airport)")
-            if layover.overnight { Text("· overnight").foregroundStyle(.orange) }
-            if layover.changeOfAirport { Text("· change airports").foregroundStyle(.orange) }
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(Theme.spring) { expanded.toggle() }
+            } label: {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(label) · \(flight.departure?.date.displayString ?? "")")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.secondary)
+                        if !expanded {
+                            Text("\(flight.departure?.timeString ?? "") – \(flight.arrival?.timeString ?? "") · \(Format.stopsShort(flight))")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(Format.airlines(flight))
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    Spacer()
+                    Text(Format.duration(flight.durationMinutes))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondary)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.secondary)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                        .padding(.top, 2)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(nodes) { node in
+                        row(node, isLast: node.kind == .end)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+        .padding(14)
+        .card(radius: Theme.Radius.tile)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        .sensoryFeedback(.selection, trigger: expanded)
+    }
+
+    private func row(_ node: TimelineNode, isLast: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(node.time.timeString)
+                .font(.subheadline.weight(.semibold))
+                .frame(width: 66, alignment: .leading)
+
+            VStack(spacing: 0) {
+                dot(node.kind).padding(.top, 5)
+                if !isLast {
+                    Rectangle().fill(Theme.raised).frame(width: 2).frame(maxHeight: .infinity)
+                }
+            }
+            .frame(width: 12)
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(node.title).font(.subheadline.weight(.semibold))
+                    if node.kind == .end, flight.arrivalDayOffset > 0 {
+                        Text("+\(flight.arrivalDayOffset)").font(.caption2.bold()).foregroundStyle(Theme.accent)
+                    }
+                }
+                if let layover = node.layover {
+                    layoverChip(layover)
+                }
+                if let detail = node.detail {
+                    Text(detail).font(.caption).foregroundStyle(Theme.secondary)
+                }
+            }
+            .padding(.bottom, isLast ? 0 : 14)
+
+            Spacer(minLength: 0)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func dot(_ kind: TimelineNode.Kind) -> some View {
+        switch kind {
+        case .start: Circle().fill(Theme.accent).frame(width: 8, height: 8)
+        case .connection: Circle().strokeBorder(Theme.secondary, lineWidth: 2).frame(width: 8, height: 8)
+        case .end: Circle().fill(Color.primary).frame(width: 8, height: 8)
+        }
+    }
+
+    private func layoverChip(_ layover: Layover) -> some View {
+        var notes: [String] = ["\(Format.duration(layover.durationMinutes)) layover"]
+        if layover.durationMinutes < 45 { notes.append("tight") }
+        if layover.overnight { notes.append("overnight") }
+        if layover.changeOfAirport { notes.append("change airports") }
+        let flagged = notes.count > 1
+        return Text(notes.joined(separator: " · "))
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(flagged ? Theme.warning : Theme.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(flagged ? Theme.accentSoft : Theme.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 }

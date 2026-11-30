@@ -52,7 +52,10 @@ struct SavedView: View {
                 .padding()
             }
         }
+        .scrollIndicators(.hidden)
+        .screenBackground()
         .refreshable { await library.refreshPrices() }
+        .animation(Theme.spring, value: library.trips)
         .navigationTitle("Saved")
         .toolbar {
             if library.upcoming.count + library.past.count >= 2 {
@@ -73,12 +76,9 @@ struct SavedView: View {
                     path.append(.compare(trips))
                 } label: {
                     Text(selection.count < 2 ? "Pick 2 or 3 trips" : "Compare \(selection.count) trips")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .contentTransition(.numericText())
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(selection.count < 2)
                 .padding()
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -94,7 +94,9 @@ struct SavedView: View {
                 } label: {
                     SavedTripTile(trip: trip, selecting: selecting, selected: selection.contains(trip.id))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
+                .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
                 .contextMenu {
                     Button("Remove", systemImage: "trash", role: .destructive) {
                         withAnimation { library.remove(trip.id) }
