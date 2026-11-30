@@ -14,6 +14,12 @@ struct UserSettings: Codable, Equatable {
     var alerts = AlertSettings()
     /// Save chime and tear sound. Off by default.
     var soundEffects = false
+    /// Ask Tailwind tab on or off (chosen in onboarding).
+    var askEnabled = true
+    /// Ask always plans around your calendar (otherwise only when you mention it).
+    var askUsesCalendar = false
+    /// Calendar identifiers Ask reads busy time from; empty = all.
+    var askCalendars: [String] = []
 
     var airlinePreference: AirlinePreference {
         AirlinePreference(airlines: Set(favoriteAirlines), tolerance: tolerance)
@@ -31,6 +37,9 @@ struct UserSettings: Codable, Equatable {
         tolerance = (try? c.decodeIfPresent(PremiumTolerance.self, forKey: .tolerance)) ?? .amount(50)
         alerts = (try? c.decodeIfPresent(AlertSettings.self, forKey: .alerts)) ?? AlertSettings()
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? false
+        askEnabled = try c.decodeIfPresent(Bool.self, forKey: .askEnabled) ?? true
+        askUsesCalendar = try c.decodeIfPresent(Bool.self, forKey: .askUsesCalendar) ?? false
+        askCalendars = try c.decodeIfPresent([String].self, forKey: .askCalendars) ?? []
     }
 }
 

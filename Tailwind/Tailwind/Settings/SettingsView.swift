@@ -59,6 +59,31 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Ask Tailwind", isOn: Binding(
+                        get: { prefs.settings.askEnabled },
+                        set: { prefs.settings.askEnabled = $0 }))
+                        .tint(Theme.accent)
+                    if prefs.settings.askEnabled {
+                        Toggle("Always plan around my calendar", isOn: Binding(
+                            get: { prefs.settings.askUsesCalendar },
+                            set: { on in
+                                prefs.settings.askUsesCalendar = on
+                                if on { Task { await CalendarReader.requestAccess() } }
+                            }))
+                            .tint(Theme.accent)
+                        NavigationLink {
+                            CalendarChoice()
+                        } label: {
+                            LabeledContent("Calendars", value: prefs.settings.askCalendars.isEmpty ? "All" : "\(prefs.settings.askCalendars.count)")
+                        }
+                    }
+                } header: {
+                    Text("Ask Tailwind")
+                } footer: {
+                    Text(AskAI.unavailableReason ?? "Runs on Apple Intelligence on your iPhone. Ask only reads when you're busy, never event details, and only from the calendars you pick.")
+                }
+
+                Section {
                     NavigationLink {
                         AppIconPicker()
                     } label: {
@@ -145,6 +170,65 @@ struct SettingsView: View {
         switch prefs.settings.tolerance {
         case let .amount(v): return v == 0 ? "Nothing" : "Up to $\(Int(v))"
         case let .percent(v): return v == 0 ? "Nothing" : "Up to \(Int(v))%"
+        }
+    }
+}
+
+/// Which calendars Ask reads busy time from.
+private struct CalendarChoice: View {
+    @Environment(UserPrefs.self) private var prefs
+    @State private var calendars: [(id: String, title: String, color: Color)] = []
+    @State private var hasAccess = CalendarReader.hasAccess
+
+    var body: some View {
+        List {
+            if !hasAccess {
+                Section {
+                    Button("Allow calendar access") {
+                        Task {
+                            hasAccess = await CalendarReader.requestAccess()
+                            load()
+                        }
+                    }
+                } footer: {
+                    Text("Ask uses this to suggest flights that fit around work shifts and plans.")
+                }
+            } else {
+                Section {
+                    ForEach(calendars.indices, id: \.self) { i in
+                        let c = calendars[i]
+                        Button {
+                            toggle(c.id)
+                        } label: {
+                            HStack {
+                                Circle().fill(c.color).frame(width: 10, height: 10)
+                                Text(c.title).foregroundStyle(.primary)
+                                Spacer()
+                                if prefs.settings.askCalendars.contains(c.id) {
+                                    Image(systemName: "checkmark").foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(prefs.settings.askCalendars.isEmpty ? "None picked, so Ask uses all of them." : "Ask only reads busy time from these.")
+                }
+            }
+        }
+        .navigationTitle("Calendars")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        calendars = CalendarReader.calendars().map { (id: $0.calendarIdentifier, title: $0.title, color: Color(cgColor: $0.cgColor)) }
+    }
+
+    private func toggle(_ id: String) {
+        if let i = prefs.settings.askCalendars.firstIndex(of: id) {
+            prefs.settings.askCalendars.remove(at: i)
+        } else {
+            prefs.settings.askCalendars.append(id)
         }
     }
 }

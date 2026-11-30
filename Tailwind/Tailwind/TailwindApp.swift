@@ -38,13 +38,14 @@ enum Route: Hashable {
 }
 
 enum AppTab: Hashable {
-    case search, saved, settings
+    case search, ask, saved, settings
 }
 
 struct RootView: View {
     @State private var tab: AppTab = .search
     @State private var searchPath: [Route] = []
     @State private var savedPath: [Route] = []
+    @State private var askPath: [Route] = []
     @State private var search = SearchModel()
     @State private var prefs = UserPrefs.shared
     @State private var library = LibraryStore.shared
@@ -61,6 +62,14 @@ struct RootView: View {
                 NavigationStack(path: $searchPath) {
                     SearchView(model: search, path: $searchPath)
                         .navigationDestination(for: Route.self, destination: destination)
+                }
+            }
+            if prefs.settings.askEnabled {
+                Tab("Ask", systemImage: "sparkles", value: AppTab.ask) {
+                    NavigationStack(path: $askPath) {
+                        AskView(path: $askPath)
+                            .navigationDestination(for: Route.self, destination: destination)
+                    }
                 }
             }
             Tab("Trips", systemImage: "suitcase", value: AppTab.saved) {

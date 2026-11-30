@@ -260,6 +260,8 @@ struct TripSummaryView: View {
             BoardingPass(query: query, flights: flights, total: total, priceChange: savedTrip?.priceChange,
                          onTear: book)
 
+            TripTipCard(flights: flights, cabin: query.cabin)
+
             ForEach(Array(flights.enumerated()), id: \.offset) { index, flight in
                 FlightTimelineCard(
                     label: flights.count > 1 ? (index == 0 ? "Outbound" : "Return") : "Flight",
