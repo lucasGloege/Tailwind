@@ -14,7 +14,8 @@ struct AirlinePickerGrid: View {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return [] }
         return Directory.airlines.filter {
-            $0.code.caseInsensitiveCompare(q) == .orderedSame || $0.name.localizedCaseInsensitiveContains(q)
+            Directory.isPassengerAirline($0)
+                && ($0.code.caseInsensitiveCompare(q) == .orderedSame || $0.name.localizedCaseInsensitiveContains(q))
         }
         .sorted { a, b in
             // Exact code match first, then popular, then A–Z.
@@ -27,7 +28,9 @@ struct AirlinePickerGrid: View {
     }
 
     private var allAlphabetical: [Airline] {
-        Directory.airlines.filter { !popularCodes.contains($0.code) }.sorted { $0.name < $1.name }
+        Directory.airlines
+            .filter { !popularCodes.contains($0.code) && Directory.isPassengerAirline($0) }
+            .sorted { $0.name < $1.name }
     }
 
     var body: some View {

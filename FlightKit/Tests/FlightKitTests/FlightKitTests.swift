@@ -99,6 +99,7 @@ final class FlightKitTests: XCTestCase {
     func testDirectoryLoads() {
         XCTAssertEqual(Directory.airport("SJC")?.code, "SJC")
         XCTAssertNotNil(Directory.airline("UA"))
+        XCTAssertEqual(Directory.airline("LH")?.name, "Lufthansa")
         XCTAssertFalse(Directory.searchAirports("San Jose").isEmpty)
         XCTAssertEqual(Directory.searchAirports("SJC").first?.code, "SJC")
         XCTAssertEqual(Directory.airport("JFK")?.city, "New York")

@@ -52,7 +52,23 @@ public enum Directory {
         }
     }()
 
-    public static let airlines: [Airline] = load("airlines", columns: 2).map { Airline(code: $0[0], name: $0[1]) }
+    public static let airlines: [Airline] = load("airlines", columns: 2).map {
+        Airline(code: $0[0], name: nameOverrides[$0[0]] ?? $0[1])
+    }
+
+    /// Corrections to fli's airline names (e.g. it lists LH as "Lufthansa Cargo").
+    private static let nameOverrides: [String: String] = [
+        "LH": "Lufthansa",
+        "LA": "LATAM Airlines",
+        "TP": "TAP Air Portugal",
+        "AM": "Aeroméxico",
+    ]
+
+    /// Cargo carriers and booking/IT systems — not something you can book a seat on.
+    public static func isPassengerAirline(_ airline: Airline) -> Bool {
+        let n = airline.name.lowercased()
+        return !["cargo", "freight", "systems", "information"].contains { n.contains($0) }
+    }
 
     private static let airportsByCode = Dictionary(airports.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a })
     private static let airlinesByCode = Dictionary(airlines.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a })
