@@ -1,0 +1,49 @@
+import FlightKit
+import Foundation
+
+extension LocalDateTime {
+    /// "8:20 PM"
+    var timeString: String {
+        let h12 = hour % 12 == 0 ? 12 : hour % 12
+        return String(format: "%d:%02d %@", h12, minute, hour < 12 ? "AM" : "PM")
+    }
+}
+
+extension LocalDate {
+    private static let mediumFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.setLocalizedDateFormatFromTemplate("EEE MMM d")
+        return f
+    }()
+
+    /// "Sat, Dec 20"
+    var displayString: String { Self.mediumFormatter.string(from: utcStart) }
+}
+
+enum Format {
+    /// "7h 34m"
+    static func duration(_ minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m)m" }
+        return m == 0 ? "\(h)h" : "\(h)h \(m)m"
+    }
+
+    static func price(_ value: Double?, currency: String) -> String {
+        guard let value else { return "—" }
+        return value.formatted(.currency(code: currency).precision(.fractionLength(0)))
+    }
+
+    static func stops(_ flight: Flight) -> String {
+        switch flight.stops {
+        case 0: return "Nonstop"
+        case 1: return "1 stop · \(flight.layovers.map(\.airport).joined(separator: ", "))"
+        default: return "\(flight.stops) stops · \(flight.layovers.map(\.airport).joined(separator: ", "))"
+        }
+    }
+
+    static func airlines(_ flight: Flight) -> String {
+        if let name = flight.primaryAirlineName { return name }
+        return flight.airlineCodes.map { Directory.airline($0)?.name ?? $0 }.joined(separator: ", ")
+    }
+}

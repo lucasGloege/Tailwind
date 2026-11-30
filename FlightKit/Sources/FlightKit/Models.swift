@@ -275,3 +275,29 @@ public struct SearchResults: Sendable, Hashable {
 
     public var best: [Flight] { flights.sorted { $0.googleRank < $1.googleRank } }
 }
+
+// MARK: - Display helpers
+
+extension LocalDate {
+    /// Midnight UTC on this date — for formatting with a UTC formatter.
+    public var utcStart: Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? .distantPast
+    }
+
+    /// Whole days from this date to `other` (negative if earlier).
+    public func days(until other: LocalDate) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar.dateComponents([.day], from: utcStart, to: other.utcStart).day ?? 0
+    }
+}
+
+extension Flight {
+    /// +1 / +2 when the trip lands on a later calendar day than it leaves.
+    public var arrivalDayOffset: Int {
+        guard let dep = departure, let arr = arrival else { return 0 }
+        return dep.date.days(until: arr.date)
+    }
+}
