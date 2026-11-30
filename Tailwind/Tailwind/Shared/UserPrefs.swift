@@ -12,7 +12,7 @@ struct UserSettings: Codable, Equatable {
     var tolerance: PremiumTolerance = .amount(50)
     /// Which notifications to send.
     var alerts = AlertSettings()
-    /// Board clatter, save chime, tear sound. Off by default.
+    /// Save chime and tear sound. Off by default.
     var soundEffects = false
 
     var airlinePreference: AirlinePreference {

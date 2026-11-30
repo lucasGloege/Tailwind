@@ -1,8 +1,8 @@
 import FlightKit
 import SwiftUI
 
-/// The search screen: a ticket you fill in, then your departure board of
-/// saved trips and recent searches.
+/// The search screen: a ticket you fill in, then your saved trips and recent
+/// searches.
 struct SearchView: View {
     @Bindable var model: SearchModel
     @Binding var path: [Route]
@@ -233,22 +233,23 @@ struct SearchView: View {
 
     // MARK: Board
 
-    private var boardRows: [DepartureBoard.Row] {
-        var rows: [DepartureBoard.Row] = []
+    private var boardRows: [RecentSavedList.Row] {
+        var rows: [RecentSavedList.Row] = []
         var routes = Set<String>()
         for trip in library.upcoming.prefix(4) {
             let status: (String, Color)
             if trip.unavailable {
-                status = ("Gone", Theme.boardMuted)
+                status = ("Gone", Theme.tertiary)
             } else if let change = trip.priceChange {
                 status = ((change > 0 ? "▲ " : "▼ ") + Format.price(abs(change), currency: trip.currency),
-                          change > 0 ? Theme.boardUp : Theme.boardDown)
+                          change > 0 ? Theme.priceUp : Theme.priceDown)
             } else {
-                status = ("Saved", Theme.boardMuted)
+                status = ("Saved", Theme.secondary)
             }
             routes.insert("\(trip.origin)-\(trip.destination)-\(trip.departureDate?.iso ?? "")")
-            rows.append(DepartureBoard.Row(
+            rows.append(RecentSavedList.Row(
                 id: trip.id.uuidString,
+                airline: trip.mainAirline,
                 origin: trip.origin,
                 destination: trip.destination,
                 dates: Self.dates(trip.departureDate, trip.returnDate),
@@ -263,14 +264,15 @@ struct SearchView: View {
             let key = "\(recent.origin)-\(recent.destination)-\(recent.departure.iso)"
             guard !routes.contains(key) else { continue }
             routes.insert(key)
-            rows.append(DepartureBoard.Row(
+            rows.append(RecentSavedList.Row(
                 id: recent.id,
+                airline: nil,
                 origin: recent.origin,
                 destination: recent.destination,
                 dates: Self.dates(recent.departure, recent.returnDate),
                 fare: "",
                 status: recent.departure < LocalDate(Date()) ? "Past" : "Recent",
-                statusColor: Theme.boardAmber,
+                statusColor: Theme.tertiary,
                 open: { apply(recent) },
                 remove: { withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) } }
             ))
@@ -286,21 +288,13 @@ struct SearchView: View {
 
     private var checkedNote: String? {
         guard let last = library.upcoming.compactMap(\.lastChecked).max() else { return nil }
-        return "Checked \(last.formatted(date: .omitted, time: .shortened))"
+        return "Prices checked \(last.formatted(date: .omitted, time: .shortened))"
     }
 
     private var board: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Your board").font(.headline)
-                Spacer()
-                if let checkedNote {
-                    Text(checkedNote)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.tertiary)
-                }
-            }
-            DepartureBoard(rows: boardRows)
+        VStack(alignment: .leading, spacing: 0) {
+            ListSectionHeader(title: "Recent and saved", note: checkedNote)
+            RecentSavedList(rows: boardRows)
         }
     }
 

@@ -78,7 +78,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Look and feel")
                 } footer: {
-                    Text("Board clatter, a chime when you save, a rip when you tear to book. Follows your silent switch.")
+                    Text("A chime when you save, a rip when you tear to book. Follows your silent switch.")
                 }
 
                 Section {

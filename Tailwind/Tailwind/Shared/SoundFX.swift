@@ -4,7 +4,7 @@ import Foundation
 /// Short sound effects. Off unless turned on in Settings, and they follow the
 /// silent switch (ambient audio mixes with music instead of stopping it).
 enum SoundFX: String {
-    case flap, chime, tear
+    case chime, tear
 
     private static var players: [SoundFX: AVAudioPlayer] = [:]
     private static var sessionReady = false
