@@ -77,7 +77,7 @@ struct AskView: View {
                 .padding(.top, 24)
             Text("Ask Tailwind")
                 .font(.largeTitle.weight(.semibold))
-            Text("Say where and roughly when. I'll search real Google Flights prices, fit them around your schedule if you like, and save the one you pick.")
+            Text("Say where and roughly when. I'll search real Google Flights prices and save the one you pick.")
                 .font(.callout)
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)

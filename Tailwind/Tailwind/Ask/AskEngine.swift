@@ -147,9 +147,9 @@ final class AskEngine {
         var busy: [BusyBlock] = []
         var usedCalendar = false
         let lastDay = latest.adding(days: nights?.upperBound ?? 0)
-        if plan.useCalendar || prefs.askUsesCalendar {
+        if plan.useCalendar {
             if await CalendarReader.requestAccess() {
-                busy = CalendarReader.busyBlocks(from: earliest, to: lastDay, calendarIDs: prefs.askCalendars)
+                busy = CalendarReader.busyBlocks(from: earliest, to: lastDay, calendarIDs: [])
                 usedCalendar = true
             }
         }

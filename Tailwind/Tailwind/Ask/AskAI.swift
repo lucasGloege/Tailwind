@@ -63,7 +63,7 @@ struct TripPlan {
     @Guide(description: "Cabin class. Economy unless they ask for another.")
     var cabin: AskCabin
 
-    @Guide(description: "On the departure day, the earliest hour (0-23) they can leave, e.g. 18 after a shift ending at 5 PM. -1 if no limit.", .range(-1...23))
+    @Guide(description: "On the departure day, the earliest hour (0-23) they can leave, if they say one. -1 if no limit.", .range(-1...23))
     var departAfterHour: Int
 
     @Guide(description: "A date they must arrive by, YYYY-MM-DD. Empty if none.")
@@ -72,7 +72,7 @@ struct TripPlan {
     @Guide(description: "True only if they insist on nonstop flights")
     var nonstopOnly: Bool
 
-    @Guide(description: "True if they mention their schedule, shifts, work or calendar, or ask to fit around it")
+    @Guide(description: "True only if they explicitly ask you to check their calendar")
     var useCalendar: Bool
 
     @Guide(description: "For saveOption or openOption: the option number they mean, starting at 1. 0 otherwise.", .range(0...5))

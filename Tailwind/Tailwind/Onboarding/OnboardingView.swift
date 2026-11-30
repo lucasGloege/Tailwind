@@ -34,7 +34,7 @@ struct OnboardingView: View {
                         Spacer()
                     }
                 default: page(title: "Meet Ask Tailwind",
-                              subtitle: "Plan a trip by just saying it: \"4 days in Raleigh in January, I work Saturdays till 5.\" Ask searches real prices, fits your schedule and saves the one you pick.") {
+                              subtitle: "Plan a trip by just saying it: \"4 days in Raleigh in January.\" Ask searches real prices and saves the one you pick.") {
                         AskOnboardingStep()
                         Spacer()
                     }
@@ -155,7 +155,6 @@ private struct AskOnboardingStep: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Runs on Apple Intelligence, on your iPhone", systemImage: "sparkles")
                 Label("Needs Apple Intelligence turned on: Settings → Apple Intelligence & Siri", systemImage: "gearshape")
-                Label("Can read when you're busy (only if you allow it) to fit trips around your schedule", systemImage: "calendar")
             }
             .font(.footnote)
             .foregroundStyle(Theme.secondary)
