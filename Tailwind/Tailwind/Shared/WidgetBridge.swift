@@ -63,5 +63,28 @@ enum WidgetBridge {
             try? data.write(to: dir.appendingPathComponent(fileName), options: .atomic)
             WidgetCenter.shared.reloadAllTimelines()
         }
+        cacheLogos(Set(rows.map(\.airline)), in: dir)
+    }
+
+    /// Widgets can't download images, so the app saves each airline's logo
+    /// into the App Group for the widget to read.
+    private static func cacheLogos(_ codes: Set<String>, in dir: URL) {
+        let folder = dir.appendingPathComponent("logos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let missing = codes.filter { code in
+            !code.isEmpty && !FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(code).png").path)
+        }
+        guard !missing.isEmpty else { return }
+        Task {
+            var saved = false
+            for code in missing {
+                guard let url = AirlineBrand.logoURL(for: code),
+                      let (data, response) = try? await URLSession.shared.data(from: url),
+                      (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { continue }
+                try? data.write(to: folder.appendingPathComponent("\(code).png"), options: .atomic)
+                saved = true
+            }
+            if saved { WidgetCenter.shared.reloadAllTimelines() }
+        }
     }
 }

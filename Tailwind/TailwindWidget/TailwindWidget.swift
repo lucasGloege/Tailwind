@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // MARK: - Data (mirrors BoardSnapshot in the app's WidgetBridge.swift)
@@ -86,20 +87,38 @@ private enum W {
     static func url(_ row: BoardSnapshot.Row) -> URL? { URL(string: "tailwind://trip/\(row.id)") }
 }
 
-/// The airline's color as a small rounded square with its code.
+/// The airline's logo on a white tile (saved by the app), or its color and
+/// code until the logo has been downloaded.
 private struct Chip: View {
     let row: BoardSnapshot.Row
     var size: CGFloat = 28
 
+    private var logo: UIImage? {
+        guard let code = row.airline, !code.isEmpty,
+              let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: BoardSnapshot.appGroup)
+        else { return nil }
+        return UIImage(contentsOfFile: dir.appendingPathComponent("logos/\(code).png").path)
+    }
+
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-            .fill(W.color(hex: row.color))
-            .overlay {
-                Text(row.airline ?? "")
-                    .font(.system(size: size * 0.36, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: size, height: size)
+        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+        if let logo {
+            Image(uiImage: logo)
+                .resizable()
+                .scaledToFit()
+                .padding(size * 0.12)
+                .frame(width: size, height: size)
+                .background(.white, in: shape)
+        } else {
+            shape
+                .fill(W.color(hex: row.color))
+                .overlay {
+                    Text(row.airline ?? "")
+                        .font(.system(size: size * 0.36, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: size, height: size)
+        }
     }
 }
 
