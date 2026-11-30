@@ -7,6 +7,8 @@ struct ResultsView: View {
     let outbound: Flight?
     var includeNearby = false
 
+    @Environment(UserPrefs.self) private var prefs
+
     @State private var state: LoadState = .loading
     /// Cheaper options using nearby airports (outbound only).
     @State private var nearby: [Flight] = []
@@ -57,7 +59,10 @@ struct ResultsView: View {
             }
 
         case let .loaded(results):
-            let flights = sort == .cheapest ? results.cheapestFirst : results.best
+            let preference = prefs.settings.airlinePreference
+            let flights = sort == .cheapest
+                ? results.flights.rankedCheapest(with: preference)
+                : results.flights.rankedBest(with: preference)
             if flights.isEmpty {
                 ContentUnavailableView("No flights found", systemImage: "airplane",
                                        description: Text("Try different dates or airports."))
@@ -81,9 +86,9 @@ struct ResultsView: View {
                     }
 
                     Section(isReturnLeg ? "Returns · round-trip prices" : sectionTitle) {
-                        ForEach(flights) { flight in
-                            NavigationLink(value: nextRoute(for: flight)) {
-                                FlightRow(flight: flight)
+                        ForEach(flights) { ranked in
+                            NavigationLink(value: nextRoute(for: ranked.flight)) {
+                                FlightRow(flight: ranked.flight, ranking: ranked)
                             }
                         }
                     }

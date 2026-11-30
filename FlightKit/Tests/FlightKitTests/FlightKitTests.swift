@@ -112,4 +112,34 @@ final class FlightKitTests: XCTestCase {
         XCTAssertTrue(nearJFK.contains("LGA"))
         XCTAssertTrue(nearJFK.contains("EWR"))
     }
+
+    // MARK: airline preference ranking
+
+    private func makeFlight(_ airline: String, _ price: Double, rank: Int) -> Flight {
+        let leg = FlightLeg(
+            airlineCode: airline, flightNumber: "\(rank)", operatingAirlineCode: nil,
+            departureAirport: "SJC", departureAirportName: nil, arrivalAirport: "JFK", arrivalAirportName: nil,
+            departure: LocalDateTime(date: LocalDate("2026-12-12")!, hour: 8, minute: 0),
+            arrival: LocalDateTime(date: LocalDate("2026-12-12")!, hour: 16, minute: 0),
+            durationMinutes: 300, aircraft: nil, legroom: nil, overnight: false
+        )
+        return Flight(id: "\(airline)\(rank)", price: price, currency: "USD", durationMinutes: 300, legs: [leg],
+                      layovers: [], isSeparateTickets: false, primaryAirlineCode: airline, primaryAirlineName: nil,
+                      isGoogleBest: false, googleRank: rank)
+    }
+
+    func testPreferredAirlineWithinToleranceGoesFirst() {
+        let flights = [makeFlight("AS", 259, rank: 0), makeFlight("DL", 290, rank: 1),
+                       makeFlight("AA", 275, rank: 2), makeFlight("UA", 400, rank: 3)]
+        let pref = AirlinePreference(airlines: ["DL", "UA"], tolerance: .amount(50))
+        let ranked = flights.rankedCheapest(with: pref)
+        XCTAssertEqual(ranked.map(\.flight.primaryAirlineCode), ["DL", "AS", "AA", "UA"])
+        XCTAssertEqual(ranked[0].premium, 31)
+        XCTAssertTrue(ranked[0].isBoosted)
+        XCTAssertTrue(ranked[3].isPreferred)
+        XCTAssertFalse(ranked[3].isBoosted)
+
+        let pct = AirlinePreference(airlines: ["DL"], tolerance: .percent(10))  // ceiling 284.9
+        XCTAssertEqual(flights.rankedCheapest(with: pct).first?.flight.primaryAirlineCode, "AS")
+    }
 }

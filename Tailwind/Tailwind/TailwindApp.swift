@@ -26,6 +26,11 @@ enum Route: Hashable {
 struct RootView: View {
     @State private var path: [Route] = []
     @State private var search = SearchModel()
+    @State private var prefs = UserPrefs()
+
+    private var showOnboarding: Binding<Bool> {
+        Binding(get: { !prefs.settings.hasOnboarded }, set: { _ in })
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -41,5 +46,22 @@ struct RootView: View {
                     }
                 }
         }
+        .environment(prefs)
+        .onAppear { applyHomeAirport() }
+        .onChange(of: prefs.settings) { prefs.persist() }
+        .fullScreenCover(isPresented: showOnboarding) {
+            OnboardingView {
+                prefs.settings.hasOnboarded = true
+                applyHomeAirport(force: true)
+            }
+            .environment(prefs)
+            .interactiveDismissDisabled()
+        }
+    }
+
+    /// Pre-fill "From" with the first home airport.
+    private func applyHomeAirport(force: Bool = false) {
+        guard let code = prefs.settings.homeAirports.first, let airport = Directory.airport(code) else { return }
+        if force || search.origin == nil { search.origin = airport }
     }
 }

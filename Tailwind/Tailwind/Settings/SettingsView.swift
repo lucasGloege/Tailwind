@@ -1,0 +1,82 @@
+import FlightKit
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(UserPrefs.self) private var prefs
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Home airports") {
+                    NavigationLink {
+                        HomeAirportsPicker()
+                            .padding(.horizontal)
+                            .navigationTitle("Home airports")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        LabeledContent("Airports",
+                                       value: prefs.settings.homeAirports.isEmpty ? "None" : prefs.settings.homeAirports.joined(separator: ", "))
+                    }
+                }
+
+                Section {
+                    NavigationLink {
+                        AirlinePickerGrid()
+                            .padding(.horizontal)
+                            .navigationTitle("Your airlines")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        HStack {
+                            Text("Airlines")
+                            Spacer()
+                            HStack(spacing: -8) {
+                                ForEach(prefs.settings.favoriteAirlines.prefix(5), id: \.self) { code in
+                                    AirlineLogo(code: code, size: 26)
+                                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(.systemBackground), lineWidth: 2))
+                                }
+                            }
+                            if prefs.settings.favoriteAirlines.isEmpty {
+                                Text("None").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    NavigationLink {
+                        ToleranceEditor()
+                            .padding(24)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .navigationTitle("Premium tolerance")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        LabeledContent("Pay extra for them", value: toleranceText)
+                    }
+                } header: {
+                    Text("Your airlines")
+                } footer: {
+                    Text("Flights on your airlines show first when they're within this amount of the cheapest fare.")
+                }
+
+                Section {
+                    Button("Run setup again") {
+                        prefs.settings.hasOnboarded = false
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var toleranceText: String {
+        switch prefs.settings.tolerance {
+        case let .amount(v): return v == 0 ? "Nothing" : "Up to $\(Int(v))"
+        case let .percent(v): return v == 0 ? "Nothing" : "Up to \(Int(v))%"
+        }
+    }
+}

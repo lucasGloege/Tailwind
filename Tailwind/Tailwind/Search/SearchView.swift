@@ -5,6 +5,7 @@ struct SearchView: View {
     @Bindable var model: SearchModel
     @Binding var path: [Route]
     @State private var picking: AirportField?
+    @State private var showSettings = false
 
     enum AirportField: String, Identifiable {
         case origin, destination
@@ -77,6 +78,12 @@ struct SearchView: View {
             }
         }
         .navigationTitle("Tailwind")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", systemImage: "gearshape") { showSettings = true }
+            }
+        }
+        .sheet(isPresented: $showSettings) { SettingsView() }
         .onChange(of: model.departDate) { model.departDateChanged() }
         .sheet(item: $picking) { field in
             AirportPicker(title: field == .origin ? "Flying from" : "Flying to") { airport in

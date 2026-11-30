@@ -4,7 +4,7 @@ import Observation
 
 @Observable
 final class SearchModel {
-    var origin: Airport? = Directory.airport("SJC")
+    var origin: Airport?
     var destination: Airport?
     var isRoundTrip = true
     var departDate = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now

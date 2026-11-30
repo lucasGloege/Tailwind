@@ -4,10 +4,38 @@ import SwiftUI
 struct FlightRow: View {
     let flight: Flight
     var showPrice = true
+    /// Preferred-airline info from ranking, when available.
+    var ranking: RankedFlight? = nil
+
+    @Environment(UserPrefs.self) private var prefs
+
+    private var isPreferred: Bool {
+        ranking?.isPreferred ?? prefs.settings.airlinePreference.isPreferred(flight)
+    }
+
+    private var logoCode: String? { flight.primaryAirlineCode ?? flight.legs.first?.airlineCode }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
+            if let logoCode {
+                AirlineLogo(code: logoCode, size: 34)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 0.5)
+                    )
+            }
             VStack(alignment: .leading, spacing: 4) {
+                if let ranking, ranking.isBoosted {
+                    HStack(spacing: 4) {
+                        Image(systemName: "heart.fill")
+                        Text("Your airline")
+                        if let premium = ranking.premium {
+                            Text("· +\(Format.price(premium, currency: flight.currency))")
+                        }
+                    }
+                    .font(.caption.bold())
+                    .foregroundStyle(.pink)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text("\(flight.departure?.timeString ?? "") – \(flight.arrival?.timeString ?? "")")
                         .font(.headline)
@@ -17,10 +45,15 @@ struct FlightRow: View {
                             .foregroundStyle(.orange)
                     }
                 }
-                Text(Format.airlines(flight))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(Format.airlines(flight))
+                        .lineLimit(1)
+                    if isPreferred && ranking?.isBoosted != true {
+                        Image(systemName: "heart.fill").font(.caption2).foregroundStyle(.pink)
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
 
                 let aircraft = flight.legs.compactMap(\.aircraft)
                 if !aircraft.isEmpty {
