@@ -69,7 +69,7 @@ struct AirlineLogo: View {
                 image.resizable().scaledToFit().padding(size * 0.12)
             default:
                 Text(code)
-                    .font(.system(size: size * 0.36, weight: .heavy, design: .rounded))
+                    .font(.system(size: size * 0.36, weight: .semibold))
                     .foregroundStyle(AirlineBrand.color(for: code))
             }
         }

@@ -18,13 +18,14 @@ struct HomeAirportsPicker: View {
                                 withAnimation(.snappy) { prefs.toggleHomeAirport(code) }
                             } label: {
                                 HStack(spacing: 6) {
-                                    Text(code).font(.headline)
-                                    Image(systemName: "xmark").font(.caption.bold())
+                                    Text(code).font(.subheadline.weight(.semibold))
+                                    Image(systemName: "xmark").font(.caption2.weight(.semibold)).foregroundStyle(Theme.secondary)
                                 }
-                                .padding(.horizontal, 14)
+                                .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
-                                .foregroundStyle(.white)
-                                .background(Color.accentColor, in: Capsule())
+                                .foregroundStyle(.primary)
+                                .background(Theme.raised, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                             .transition(.scale.combined(with: .opacity))
@@ -50,7 +51,7 @@ struct HomeAirportsPicker: View {
                     HStack(spacing: 12) {
                         Text(airport.code).font(.headline.monospaced()).frame(width: 48, alignment: .leading)
                         VStack(alignment: .leading) {
-                            Text(airport.city ?? airport.name).font(.subheadline.bold())
+                            Text(airport.city ?? airport.name).font(.subheadline.weight(.medium))
                             Text(airport.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()

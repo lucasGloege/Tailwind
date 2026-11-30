@@ -122,7 +122,7 @@ struct ResultsView: View {
                 .padding(.top, 40)
         } else {
             if !strip.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Your airlines")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.secondary)
@@ -150,19 +150,19 @@ struct ResultsView: View {
             if let airlineFilter {
                 HStack {
                     Text("Showing \(AirlineBrand.name(for: airlineFilter)) only")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
                     Spacer()
                     Button("Show all") { withAnimation(Theme.spring) { self.airlineFilter = nil } }
                         .font(.subheadline)
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
+                .padding(.horizontal, Theme.cardPadding)
+                .frame(height: Theme.rowHeight)
                 .card()
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             if let outbound {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Your outbound")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.secondary)
@@ -218,7 +218,7 @@ struct ResultsView: View {
         } else if !nearby.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Cheaper from nearby airports")
-                    .font(.title3.bold())
+                    .font(.title3.weight(.semibold))
                     .padding(.top, 12)
                 ForEach(Array(nearby.enumerated()), id: \.element.id) { index, flight in
                     flightLink(flight, query: narrowedQuery(for: flight), badge: AnyView(nearbyBadge(flight, cheapest: cheapest)))
@@ -237,14 +237,14 @@ struct ResultsView: View {
     private func nearbyBadge(_ flight: Flight, cheapest: Double?) -> some View {
         HStack(spacing: 6) {
             Text("\(flight.origin ?? "") → \(flight.destination ?? "")")
-                .font(.caption2.bold())
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 7)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 2)
-                .background(Theme.accentSoft, in: Capsule())
+                .background(Theme.raised, in: Capsule())
             if let cheapest, let price = flight.price, price < cheapest {
                 Text("Save \(Format.price(cheapest - price, currency: flight.currency))")
-                    .font(.caption2.bold())
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(Theme.priceDown)
             }
         }
@@ -382,26 +382,26 @@ private struct FavoriteAirlineTile: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                AirlineLogo(code: code, size: 26)
+                AirlineLogo(code: code, size: 28)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(AirlineBrand.name(for: code))
-                        .font(.footnote.weight(.bold))
+                        .font(.footnote.weight(.semibold))
                         .lineLimit(1)
                     Text("from \(price)")
-                        .font(.caption2.weight(.medium))
+                        .font(.caption2)
+                        .monospacedDigit()
                         .opacity(0.9)
                 }
                 .foregroundStyle(AirlineBrand.textColor(for: code))
             }
-            .padding(.vertical, 6)
-            .padding(.leading, 6)
+            .padding(.vertical, 8)
+            .padding(.leading, 8)
             .padding(.trailing, 12)
             .background(AirlineBrand.color(for: code), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 2)
+                    .strokeBorder(.white.opacity(selected ? 0.9 : 0), lineWidth: 2)
             }
-            .scaleEffect(selected ? 1.04 : 1)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: selected)

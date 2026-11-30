@@ -56,7 +56,8 @@ struct ToleranceEditor: View {
             .pickerStyle(.segmented)
 
             Text(headline)
-                .font(.system(size: 34, weight: .bold))
+                .font(.system(size: 34, weight: .semibold))
+                .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(.snappy, value: value.wrappedValue)
                 .multilineTextAlignment(.center)

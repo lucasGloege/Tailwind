@@ -43,7 +43,7 @@ struct OnboardingView: View {
 
             bottomBar
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: step)
+        .animation(Theme.spring, value: step)
         .screenBackground()
         .sensoryFeedback(.impact(weight: .light), trigger: step)
     }
@@ -54,11 +54,10 @@ struct OnboardingView: View {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: "airplane.departure")
-                .font(.system(size: 60, weight: .bold))
+                .font(.system(size: 60, weight: .medium))
                 .foregroundStyle(.tint)
-                .symbolEffect(.bounce, value: step)
             Text("Tailwind")
-                .font(.system(size: 40, weight: .bold))
+                .font(.system(size: 40, weight: .semibold))
             Text("The cheapest way there.\nThe flights you actually want.")
                 .font(.title3)
                 .multilineTextAlignment(.center)
@@ -71,7 +70,7 @@ struct OnboardingView: View {
 
     private func page<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 28, weight: .bold))
+            Text(title).font(.system(size: 28, weight: .semibold))
             Text(subtitle).foregroundStyle(.secondary)
             content().padding(.top, 12)
         }
@@ -84,7 +83,7 @@ struct OnboardingView: View {
         HStack(spacing: 6) {
             ForEach(1...lastStep, id: \.self) { i in
                 Capsule()
-                    .fill(i <= step ? Color.accentColor : Color.secondary.opacity(0.25))
+                    .fill(i <= step ? Color.primary : Theme.raised)
                     .frame(height: 4)
             }
         }

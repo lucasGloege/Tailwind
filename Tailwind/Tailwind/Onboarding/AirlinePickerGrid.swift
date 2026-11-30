@@ -67,14 +67,14 @@ struct AirlinePickerGrid: View {
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title).font(.title3.bold()).padding(.top, 4)
+        Text(title).font(.title3.weight(.semibold)).padding(.top, 4)
     }
 
     private func grid(_ codes: [String]) -> some View {
         LazyVGrid(columns: columns, spacing: 12) {
             ForEach(codes, id: \.self) { code in
                 AirlineTile(code: code, selected: prefs.settings.favoriteAirlines.contains(code)) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { prefs.toggleAirline(code) }
+                    withAnimation(Theme.snappy) { prefs.toggleAirline(code) }
                 }
             }
         }
@@ -100,7 +100,7 @@ struct AirlineTile: View {
                 }
                 Spacer(minLength: 16)
                 Text(AirlineBrand.name(for: code))
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AirlineBrand.textColor(for: code))
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
@@ -113,8 +113,7 @@ struct AirlineTile: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
                     .strokeBorder(.white.opacity(selected ? 0.9 : 0), lineWidth: 3)
             }
-            .opacity(selected ? 1 : 0.82)
-            .scaleEffect(selected ? 1 : 0.97)
+            .opacity(selected ? 1 : 0.8)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.selection, trigger: selected)

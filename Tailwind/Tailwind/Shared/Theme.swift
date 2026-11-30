@@ -10,28 +10,34 @@ enum Theme {
     static let stroke = Color(hex: 0x2A2A31)
     static let secondary = Color(hex: 0xA1A1AA)
     static let tertiary = Color(hex: 0x71717A)
+    static let hairline = Color.white.opacity(0.08)
+    /// Sunset orange. Reserved for the main action, the selection and the one price that matters.
     static let accent = Color(hex: 0xFF6B2C)
     static let accentSoft = Color(hex: 0xFF6B2C).opacity(0.16)
-    static let warning = Color(hex: 0xFFB27A)
-    static let heart = Color(hex: 0xFF5C8A)
-    static let star = Color(hex: 0xFFC531)
+    /// Amber, distinct from the accent, for things that need care (tight layovers, separate tickets).
+    static let warning = Color(hex: 0xE3A63A)
+    static let warningSoft = Color(hex: 0xE3A63A).opacity(0.14)
     static let priceUp = Color(hex: 0xE5484D)
-    static let priceDown = Color(hex: 0x30A46C)
+    static let priceDown = Color(hex: 0x4CC38A)
 
     // MARK: Shape
     enum Radius {
-        static let control: CGFloat = 10
-        static let button: CGFloat = 14
+        static let control: CGFloat = 12
+        static let button: CGFloat = 12
         static let card: CGFloat = 16
-        static let tile: CGFloat = 18
+        static let tile: CGFloat = 16
     }
 
-    // MARK: Spacing
+    // MARK: Spacing (4pt grid)
     static let screenPadding: CGFloat = 16
+    static let cardPadding: CGFloat = 16
+    static let rowHeight: CGFloat = 44
 
-    // MARK: Motion
-    static let spring = Animation.spring(response: 0.38, dampingFraction: 0.82)
-    static let snappy = Animation.snappy(duration: 0.28)
+    // MARK: Motion — one ease-out curve, no overshoot
+    /// Entrances, layout changes, sheets.
+    static let spring = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.36)
+    /// Press feedback and toggles.
+    static let snappy = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
 }
 
 // MARK: - Surfaces
@@ -52,13 +58,13 @@ extension View {
 
 /// Gentle press-down feedback for anything tappable.
 struct PressableStyle: ButtonStyle {
-    var scale: CGFloat = 0.97
+    var scale: CGFloat = 0.98
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(Theme.snappy, value: configuration.isPressed)
     }
 }
@@ -72,10 +78,10 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(Theme.background)
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
+            .frame(height: 48)
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             .opacity(isEnabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(Theme.snappy, value: configuration.isPressed)
     }
 }
@@ -109,7 +115,7 @@ struct PillSegmented<Value: Hashable>: View {
     @Namespace private var pill
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 4) {
             ForEach(options.indices, id: \.self) { i in
                 let option = options[i]
                 let selected = option.value == selection
@@ -117,10 +123,10 @@ struct PillSegmented<Value: Hashable>: View {
                     withAnimation(Theme.spring) { selection = option.value }
                 } label: {
                     Text(option.title)
-                        .font(.subheadline.weight(selected ? .semibold : .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(selected ? Color.primary : Theme.secondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 30)
+                        .frame(height: 32)
                         .background {
                             if selected {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -133,7 +139,7 @@ struct PillSegmented<Value: Hashable>: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .padding(4)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
         .sensoryFeedback(.selection, trigger: selection)
     }
@@ -148,21 +154,21 @@ struct Chip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 if let systemImage {
                     Image(systemName: systemImage)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(active ? Theme.accent : Theme.secondary)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(active ? Color.primary : Theme.secondary)
                 }
                 Text(title)
                     .font(.footnote.weight(.medium))
                     .lineLimit(1)
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(active ? Color.primary : Theme.secondary)
             .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(active ? Theme.accentSoft : .clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(active ? Theme.accent.opacity(0.5) : Theme.stroke, lineWidth: 1))
+            .frame(height: 32)
+            .background(active ? Theme.raised : .clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(active ? Theme.hairline : Theme.stroke, lineWidth: 1))
         }
         .buttonStyle(PressableStyle())
     }
@@ -174,7 +180,7 @@ struct SectionTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.bold())
+            Text(title).font(.title3.weight(.semibold))
             Spacer()
             trailing
         }
@@ -183,7 +189,7 @@ struct SectionTitle: View {
 
 /// Thin inset divider for rows inside a card.
 struct CardDivider: View {
-    var leading: CGFloat = 14
+    var leading: CGFloat = 16
 
     var body: some View {
         Rectangle().fill(Theme.separator).frame(height: 1).padding(.leading, leading)
@@ -207,7 +213,7 @@ struct SkeletonCard: View {
             RoundedRectangle(cornerRadius: 4).frame(width: 44, height: 16)
         }
         .foregroundStyle(Theme.raised)
-        .padding(14)
+        .padding(16)
         .card()
         .overlay {
             GeometryReader { geo in
@@ -271,9 +277,10 @@ private struct StaggeredAppear: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 12)
+            .offset(y: shown ? 0 : 8)
             .onAppear {
-                withAnimation(Theme.spring.delay(Double(min(index, 10)) * 0.035)) { shown = true }
+                // Only the first six stagger; the rest arrive with the sixth.
+                withAnimation(Theme.spring.delay(Double(min(index, 5)) * 0.05)) { shown = true }
             }
     }
 }
@@ -281,4 +288,57 @@ private struct StaggeredAppear: ViewModifier {
 extension View {
     /// Fades and lifts a list item in, slightly after the one before it.
     func staggeredAppear(index: Int) -> some View { modifier(StaggeredAppear(index: index)) }
+}
+
+
+// MARK: - Signature: the flight path
+
+/// Tailwind's one signature detail: a thin route line with a dot per stop.
+/// Used on result cards, the boarding pass and saved tiles — nowhere else.
+struct FlightPath: View {
+    let stops: Int
+    var from: String? = nil
+    var to: String? = nil
+    var tint: Color = Theme.tertiary
+    var labelColor: Color = Theme.secondary
+    var showsPlane = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let from {
+                Text(from)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(labelColor)
+            }
+            ZStack {
+                Capsule().fill(tint.opacity(0.5)).frame(height: 1.5)
+                HStack(spacing: 0) {
+                    Circle().fill(tint).frame(width: 4, height: 4)
+                    Spacer(minLength: 0)
+                    ForEach(0..<max(stops, 0), id: \.self) { _ in
+                        Circle()
+                            .strokeBorder(tint, lineWidth: 1.5)
+                            .background(Circle().fill(Theme.card))
+                            .frame(width: 8, height: 8)
+                        Spacer(minLength: 0)
+                    }
+                    if showsPlane {
+                        Image(systemName: "airplane")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(tint)
+                    } else {
+                        Circle().fill(tint).frame(width: 4, height: 4)
+                    }
+                }
+            }
+            .frame(height: 12)
+            if let to {
+                Text(to)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(labelColor)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(stops == 0 ? "Nonstop" : "\(stops) stop\(stops == 1 ? "" : "s")")
+    }
 }

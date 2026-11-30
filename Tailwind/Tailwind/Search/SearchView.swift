@@ -30,7 +30,7 @@ struct SearchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Where to?")
-                    .font(.largeTitle.bold())
+                    .font(.largeTitle.weight(.semibold))
                     .padding(.top, 8)
 
                 PillSegmented(
@@ -45,10 +45,10 @@ struct SearchView: View {
                 Button("Search flights") { runSearch() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!model.canSearch)
-                    .padding(.top, 2)
+                    .padding(.top, 4)
 
                 if !library.recents.isEmpty {
-                    recents.padding(.top, 10)
+                    recents.padding(.top, 12)
                 }
             }
             .padding(.horizontal, Theme.screenPadding)
@@ -95,7 +95,7 @@ struct SearchView: View {
         ZStack(alignment: .trailing) {
             VStack(spacing: 0) {
                 airportRow(label: "From", airport: model.origin) { picking = .origin }
-                CardDivider(leading: 66)
+                CardDivider(leading: 68)
                 airportRow(label: "To", airport: model.destination) { picking = .destination }
             }
             .card()
@@ -107,14 +107,15 @@ struct SearchView: View {
                 }
             } label: {
                 Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 36)
                     .background(Theme.raised, in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
                     .rotationEffect(.degrees(swapTurns))
             }
-            .buttonStyle(PressableStyle(scale: 0.88))
-            .padding(.trailing, 14)
+            .buttonStyle(PressableStyle(scale: 0.94))
+            .padding(.trailing, 16)
             .accessibilityLabel("Swap airports")
             .sensoryFeedback(.impact(weight: .light), trigger: swapTurns)
         }
@@ -129,7 +130,7 @@ struct SearchView: View {
                     .frame(width: 40, alignment: .leading)
                 if let airport {
                     Text(airport.code)
-                        .font(.title3.bold())
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
                     Text(airport.city ?? airport.name)
@@ -138,13 +139,13 @@ struct SearchView: View {
                         .lineLimit(1)
                 } else {
                     Text("Choose airport")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Theme.accent)
+                        .font(.body)
+                        .foregroundStyle(Theme.secondary)
                 }
                 Spacer(minLength: 56)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 52)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.99))
@@ -156,7 +157,7 @@ struct SearchView: View {
         HStack(spacing: 0) {
             dateCell(label: "Depart", date: model.departDate) { editingDate = .depart }
             if model.isRoundTrip {
-                Rectangle().fill(Theme.separator).frame(width: 1).padding(.vertical, 10)
+                Rectangle().fill(Theme.separator).frame(width: 1).padding(.vertical, 12)
                     .transition(.opacity)
                 dateCell(label: "Return", date: model.returnDate) { editingDate = .returning }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -168,16 +169,16 @@ struct SearchView: View {
 
     private func dateCell(label: String, date: Date, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.caption).foregroundStyle(Theme.secondary)
                 Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .contentTransition(.numericText())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.98))
@@ -228,7 +229,7 @@ struct SearchView: View {
             ))
             VStack(spacing: 0) {
                 ForEach(Array(library.recents.prefix(6).enumerated()), id: \.element.id) { i, recent in
-                    if i > 0 { CardDivider(leading: 40) }
+                    if i > 0 { CardDivider(leading: 44) }
                     Button { apply(recent) } label: { recentRow(recent) }
                         .buttonStyle(PressableStyle(scale: 0.99))
                         .contextMenu {
@@ -243,20 +244,20 @@ struct SearchView: View {
     }
 
     private func recentRow(_ recent: RecentSearch) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: "clock.arrow.circlepath")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
             Text("\(recent.origin) → \(recent.destination)")
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(.primary)
             Spacer()
             Text(recentDates(recent))
                 .font(.footnote)
                 .foregroundStyle(Theme.secondary)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
+        .padding(.horizontal, 16)
+        .frame(height: Theme.rowHeight)
         .contentShape(Rectangle())
     }
 

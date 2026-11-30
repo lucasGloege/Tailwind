@@ -29,13 +29,18 @@ struct SavedTripTile: View {
 
             Spacer(minLength: 12)
 
-            Text("\(trip.origin) → \(trip.destination)")
-                .font(.system(size: 19, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            HStack(spacing: 8) {
+                Text(trip.origin)
+                FlightPath(stops: trip.flights.first?.stops ?? 0, tint: fg.opacity(0.6))
+                Text(trip.destination)
+            }
+            .font(.system(size: 19, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             Text(dates)
                 .font(.caption.weight(.medium))
                 .opacity(0.9)
+                .padding(.top, 4)
                 .lineLimit(1)
             Text(detail)
                 .font(.caption2)
@@ -52,13 +57,13 @@ struct SavedTripTile: View {
                 .strokeBorder(.white.opacity(selected ? 0.95 : 0), lineWidth: 2.5)
         }
         .opacity(trip.isPast ? 0.6 : 1)
-        .scaleEffect(selected ? 0.97 : 1)
     }
 
     private var priceBlock: some View {
         VStack(alignment: .trailing, spacing: 3) {
             Text(Format.price(trip.currentPrice, currency: trip.currency))
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
                 .contentTransition(.numericText())
                 .strikethrough(trip.unavailable)
             if trip.unavailable {
@@ -72,7 +77,7 @@ struct SavedTripTile: View {
 
     private func pill(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.caption2.bold())
+            .font(.caption2.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)

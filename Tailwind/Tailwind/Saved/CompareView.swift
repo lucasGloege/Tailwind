@@ -68,7 +68,7 @@ struct CompareView: View {
                     Divider().gridCellUnsizedAxes(.horizontal)
                     GridRow(alignment: .top) {
                         Text(row.label)
-                            .font(.caption.bold())
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.secondary)
                             .frame(width: 90, alignment: .leading)
                         ForEach(Array(row.values.enumerated()), id: \.offset) { i, value in
@@ -79,7 +79,7 @@ struct CompareView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 12)
                 }
             }
             .padding()

@@ -23,7 +23,7 @@ struct SavedView: View {
             } else {
                 VStack(alignment: .leading, spacing: 20) {
                     if library.upcoming.isEmpty {
-                        Text("No upcoming trips saved.")
+                        Text("No upcoming trips")
                             .foregroundStyle(.secondary)
                     } else {
                         grid(library.upcoming)
@@ -35,10 +35,10 @@ struct SavedView: View {
 
                     if !library.past.isEmpty {
                         Button {
-                            withAnimation(.snappy) { showPast.toggle() }
+                            withAnimation(Theme.spring) { showPast.toggle() }
                         } label: {
                             HStack {
-                                Text("Past").font(.title3.bold())
+                                Text("Past").font(.title3.weight(.semibold))
                                 Text("\(library.past.count)").foregroundStyle(.secondary)
                                 Spacer()
                                 Image(systemName: "chevron.down")
@@ -61,7 +61,7 @@ struct SavedView: View {
             if library.upcoming.count + library.past.count >= 2 {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(selecting ? "Cancel" : "Compare") {
-                        withAnimation(.snappy) {
+                        withAnimation(Theme.spring) {
                             selecting.toggle()
                             selection = []
                         }
@@ -111,7 +111,7 @@ struct SavedView: View {
             path.append(.summary(trip.query, trip.flights))
             return
         }
-        withAnimation(.snappy) {
+        withAnimation(Theme.snappy) {
             if let i = selection.firstIndex(of: trip.id) {
                 selection.remove(at: i)
             } else if selection.count < 3 {

@@ -36,7 +36,7 @@ struct TripSummaryView: View {
                             .font(.footnote)
                             .foregroundStyle(Theme.secondary)
                     }
-                    .padding(14)
+                    .padding(Theme.cardPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .card()
                 }
@@ -54,7 +54,7 @@ struct TripSummaryView: View {
                 HStack(spacing: 6) {
                     Text("Book on Google Flights")
                     Image(systemName: "arrow.up.right")
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
@@ -74,8 +74,8 @@ struct TripSummaryView: View {
                 Button(isSaved ? "Saved" : "Save", systemImage: isSaved ? "star.fill" : "star") {
                     withAnimation(Theme.spring) { library.toggle(query: query, flights: flights) }
                 }
-                .tint(isSaved ? Theme.star : .primary)
-                .symbolEffect(.bounce, value: isSaved)
+                .tint(isSaved ? Theme.accent : .primary)
+                .contentTransition(.symbolEffect(.replace))
                 .sensoryFeedback(.success, trigger: isSaved)
             }
         }
@@ -104,50 +104,47 @@ private struct BoardingPass: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(alignment: .center, spacing: 12) {
                 endpoint(code: origin, alignment: .leading)
-                Spacer()
-                Image(systemName: "airplane")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Theme.accent)
-                Spacer()
+                FlightPath(stops: flights.first?.stops ?? 0, tint: Theme.secondary, showsPlane: true)
+                    .padding(.bottom, 16)
                 endpoint(code: destination, alignment: .trailing)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 16)
             .padding(.bottom, 12)
-            .background {
-                LinearGradient(colors: [Theme.accent.opacity(0.18), Theme.accent.opacity(0.03)], startPoint: .top, endPoint: .bottom)
-            }
 
             perforation
 
             HStack {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(flights.count > 1 ? "Round trip" : "One way")
                         .font(.caption)
                         .foregroundStyle(Theme.secondary)
-                    Text(dates).font(.subheadline.weight(.semibold))
+                    Text(dates).font(.subheadline.weight(.medium))
                 }
                 Spacer()
                 Text(Format.price(total?.price, currency: total?.currency ?? query.currency))
-                    .font(.title2.bold())
+                    .font(.title2.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.accent)
                     .contentTransition(.numericText())
             }
             .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
         }
         .card(radius: Theme.Radius.tile)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
     }
 
     private func endpoint(code: String, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 0) {
-            Text(code).font(.system(size: 28, weight: .bold)).tracking(-0.5)
+            Text(code).font(.system(size: 28, weight: .semibold))
             Text(city(code)).font(.caption).foregroundStyle(Theme.secondary).lineLimit(1)
         }
+        .fixedSize()
     }
 
     /// Dashed tear line with the two half-circle notches.
@@ -156,7 +153,7 @@ private struct BoardingPass: View {
             DashLine()
                 .stroke(Theme.raised, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .frame(height: 1)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
             HStack {
                 Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: -8)
                 Spacer()
@@ -245,11 +242,11 @@ private struct FlightTimelineCard: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(label) · \(flight.departure?.date.displayString ?? "")")
-                            .font(.footnote.weight(.semibold))
+                            .font(.footnote.weight(.medium))
                             .foregroundStyle(Theme.secondary)
                         if !expanded {
                             Text("\(flight.departure?.timeString ?? "") – \(flight.arrival?.timeString ?? "") · \(Format.stopsShort(flight))")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(.primary)
                             Text(Format.airlines(flight))
                                 .font(.caption)
@@ -261,7 +258,7 @@ private struct FlightTimelineCard: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.secondary)
                     Image(systemName: "chevron.down")
-                        .font(.caption.weight(.bold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.secondary)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                         .padding(.top, 2)
@@ -279,17 +276,18 @@ private struct FlightTimelineCard: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(14)
+        .padding(Theme.cardPadding)
         .card(radius: Theme.Radius.tile)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
         .sensoryFeedback(.selection, trigger: expanded)
     }
 
     private func row(_ node: TimelineNode, isLast: Bool) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Text(node.time.timeString)
-                .font(.subheadline.weight(.semibold))
-                .frame(width: 66, alignment: .leading)
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+                .frame(width: 68, alignment: .leading)
 
             VStack(spacing: 0) {
                 dot(node.kind).padding(.top, 5)
@@ -301,9 +299,9 @@ private struct FlightTimelineCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    Text(node.title).font(.subheadline.weight(.semibold))
+                    Text(node.title).font(.subheadline.weight(.medium))
                     if node.kind == .end, flight.arrivalDayOffset > 0 {
-                        Text("+\(flight.arrivalDayOffset)").font(.caption2.bold()).foregroundStyle(Theme.accent)
+                        Text("+\(flight.arrivalDayOffset)").font(.caption2.weight(.medium)).foregroundStyle(Theme.secondary)
                     }
                 }
                 if let layover = node.layover {
@@ -313,7 +311,7 @@ private struct FlightTimelineCard: View {
                     Text(detail).font(.caption).foregroundStyle(Theme.secondary)
                 }
             }
-            .padding(.bottom, isLast ? 0 : 14)
+            .padding(.bottom, isLast ? 0 : 16)
 
             Spacer(minLength: 0)
         }
@@ -323,7 +321,7 @@ private struct FlightTimelineCard: View {
     @ViewBuilder
     private func dot(_ kind: TimelineNode.Kind) -> some View {
         switch kind {
-        case .start: Circle().fill(Theme.accent).frame(width: 8, height: 8)
+        case .start: Circle().fill(Color.primary).frame(width: 8, height: 8)
         case .connection: Circle().strokeBorder(Theme.secondary, lineWidth: 2).frame(width: 8, height: 8)
         case .end: Circle().fill(Color.primary).frame(width: 8, height: 8)
         }
@@ -336,10 +334,10 @@ private struct FlightTimelineCard: View {
         if layover.changeOfAirport { notes.append("change airports") }
         let flagged = notes.count > 1
         return Text(notes.joined(separator: " · "))
-            .font(.caption2.weight(.semibold))
+            .font(.caption2.weight(.medium))
             .foregroundStyle(flagged ? Theme.warning : Theme.secondary)
             .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(flagged ? Theme.accentSoft : Theme.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .padding(.vertical, 4)
+            .background(flagged ? Theme.warningSoft : Theme.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
