@@ -1,5 +1,6 @@
 import FlightKit
 import Foundation
+import UserNotifications
 import Observation
 
 /// A saved itinerary (one flight for one-way; outbound + return for round trip).
@@ -125,6 +126,30 @@ final class LibraryStore {
 
     var upcoming: [SavedTrip] {
         trips.filter { !$0.isPast }.sorted { ($0.departureDate ?? LocalDate(year: 9999, month: 1, day: 1)) < ($1.departureDate ?? LocalDate(year: 9999, month: 1, day: 1)) }
+    }
+
+    /// Upcoming trips you haven't booked yet: prices are checked and alerted.
+    var watching: [SavedTrip] { upcoming.filter { !$0.isBooked } }
+    /// Upcoming trips you marked as booked.
+    var booked: [SavedTrip] { upcoming.filter(\.isBooked) }
+
+    // MARK: Unseen alerts (app icon + tab badge)
+
+    private static let unseenKey = "unseenAlerts"
+    private(set) var unseenAlerts = UserDefaults.standard.integer(forKey: LibraryStore.unseenKey)
+
+    func addUnseen(_ count: Int) {
+        guard count > 0 else { return }
+        unseenAlerts += count
+        UserDefaults.standard.set(unseenAlerts, forKey: Self.unseenKey)
+        UNUserNotificationCenter.current().setBadgeCount(unseenAlerts)
+    }
+
+    func clearUnseen() {
+        guard unseenAlerts != 0 else { return }
+        unseenAlerts = 0
+        UserDefaults.standard.set(0, forKey: Self.unseenKey)
+        UNUserNotificationCenter.current().setBadgeCount(0)
     }
 
     var past: [SavedTrip] {

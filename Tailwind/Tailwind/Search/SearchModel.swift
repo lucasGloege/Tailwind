@@ -13,6 +13,8 @@ final class SearchModel {
     var returnWindow = TimeWindow()
     /// Also look for cheaper flights from/to nearby airports.
     var includeNearby = true
+    var passengers = Passengers()
+    var cabin: CabinClass = .economy
 
     var canSearch: Bool { query != nil }
 
@@ -23,6 +25,8 @@ final class SearchModel {
             destinations: [destination.code],
             departureDate: LocalDate(departDate),
             returnDate: isRoundTrip ? LocalDate(returnDate) : nil,
+            passengers: passengers,
+            cabin: cabin,
             outboundWindow: outboundWindow,
             returnWindow: isRoundTrip ? returnWindow : TimeWindow()
         )

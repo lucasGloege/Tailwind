@@ -25,6 +25,8 @@ enum Notifier {
 
     static func post(_ alerts: [TripAlert]) {
         let on = Self.alerts
+        var posted = 0
+        defer { LibraryStore.shared.addUnseen(posted) }
         for alert in alerts {
             switch alert.kind {
             case .drop where !on.priceDrop, .jump where !on.priceJump,
@@ -56,7 +58,9 @@ enum Notifier {
                 content.title = "Save \(save) from \(deal?.origin ?? "nearby")"
                 content.body = "Same dates, \(deal?.origin ?? "") → \(deal?.destination ?? ""): \(new)."
             }
+            posted += 1
             content.sound = .default
+            content.badge = NSNumber(value: LibraryStore.shared.unseenAlerts + posted)
             content.categoryIdentifier = tripCategory
             content.threadIdentifier = trip.id.uuidString
             content.userInfo = payload(trip, kind: alert.kind.rawValue, old: alert.oldPrice, new: alert.newPrice)

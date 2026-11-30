@@ -45,6 +45,12 @@ struct ResultsView: View {
     private var isReturnLeg: Bool { outbound != nil }
 
     var body: some View {
+        screen
+            .environment(\.travelerCount, query.passengers.total)
+    }
+
+    @ViewBuilder
+    private var screen: some View {
         Group {
             if isSplit {
                 HStack(alignment: .top, spacing: Theme.columnGap) {
@@ -439,7 +445,9 @@ struct ResultsView: View {
 
     private var subtitle: String {
         let date = isReturnLeg ? query.returnDate?.displayString ?? "" : query.departureDate.displayString
-        let trip = query.tripType == .roundTrip ? "Round trip" : "One way"
+        var trip = query.tripType == .roundTrip ? "Round trip" : "One way"
+        if query.passengers.total > 1 { trip += " · \(query.passengers.shortSummary)" }
+        if query.cabin != .economy { trip += " · \(query.cabin.title)" }
         if case let .loaded(results) = state {
             let n = results.flights.count
             return "\(date) · \(trip) · \(n) flight\(n == 1 ? "" : "s")"

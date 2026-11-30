@@ -113,6 +113,32 @@ public enum Directory {
             .map(\.0)
     }
 
+    /// Large airports with scheduled service in a country (ISO 3166 alpha-2),
+    /// best-known hubs first.
+    public static func majorAirports(inCountry iso: String, limit: Int = 4) -> [Airport] {
+        let country = iso.uppercased()
+        let hubs = countryHubs[country] ?? []
+        let known = hubs.compactMap { airport($0) }
+        let rest = airports
+            .filter { $0.country?.uppercased() == country && $0.scheduled && $0.size == .large && !hubs.contains($0.code) }
+            .sorted { $0.code < $1.code }
+        return Array((known + rest).prefix(limit))
+    }
+
+    /// Main international gateways, so "Italy" means Rome and Milan first.
+    private static let countryHubs: [String: [String]] = [
+        "US": ["JFK", "LAX", "ORD", "ATL"], "CA": ["YYZ", "YVR", "YUL"], "MX": ["MEX", "CUN", "GDL"],
+        "IT": ["FCO", "MXP", "VCE", "NAP"], "IS": ["KEF"], "JP": ["HND", "NRT", "KIX"], "FR": ["CDG", "ORY", "NCE"],
+        "ES": ["MAD", "BCN", "AGP"], "DE": ["FRA", "MUC", "BER"], "GB": ["LHR", "LGW", "MAN"], "PT": ["LIS", "OPO"],
+        "GR": ["ATH"], "NL": ["AMS"], "IE": ["DUB"], "CH": ["ZRH", "GVA"], "AT": ["VIE"], "DK": ["CPH"],
+        "NO": ["OSL"], "SE": ["ARN"], "FI": ["HEL"], "BE": ["BRU"], "CZ": ["PRG"], "HU": ["BUD"], "PL": ["WAW", "KRK"],
+        "HR": ["ZAG", "SPU", "DBV"], "TR": ["IST"], "AE": ["DXB", "AUH"], "TH": ["BKK", "HKT"], "SG": ["SIN"],
+        "KR": ["ICN"], "CN": ["PEK", "PVG", "CAN"], "HK": ["HKG"], "TW": ["TPE"], "VN": ["SGN", "HAN"],
+        "ID": ["CGK", "DPS"], "PH": ["MNL"], "IN": ["DEL", "BOM"], "AU": ["SYD", "MEL", "BNE"], "NZ": ["AKL"],
+        "BR": ["GRU", "GIG"], "AR": ["EZE"], "CO": ["BOG", "MDE"], "PE": ["LIM"], "CL": ["SCL"], "CR": ["SJO", "LIR"],
+        "ZA": ["JNB", "CPT"], "MA": ["RAK", "CMN"], "EG": ["CAI"],
+    ]
+
     private static func load(_ name: String, columns: Int) -> [[String]] {
         guard let url = Bundle.module.url(forResource: name, withExtension: "csv"),
               let text = try? String(contentsOf: url, encoding: .utf8)

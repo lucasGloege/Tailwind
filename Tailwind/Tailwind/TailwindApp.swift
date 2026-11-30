@@ -63,13 +63,13 @@ struct RootView: View {
                         .navigationDestination(for: Route.self, destination: destination)
                 }
             }
-            Tab("Saved", systemImage: "star", value: AppTab.saved) {
+            Tab("Trips", systemImage: "suitcase", value: AppTab.saved) {
                 NavigationStack(path: $savedPath) {
                     SavedView(path: $savedPath)
                         .navigationDestination(for: Route.self, destination: destination)
                 }
             }
-            .badge(library.upcoming.count)
+            .badge(library.unseenAlerts)
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsView(showsDone: false)
             }
@@ -84,6 +84,7 @@ struct RootView: View {
             WidgetBridge.publish(library.upcoming)
         }
         .onOpenURL { deepLink.handle($0) }
+        .onChange(of: tab) { if tab == .saved { library.clearUnseen() } }
         .onChange(of: deepLink.tripID) { openLinkedTrip() }
         .onChange(of: prefs.settings) { prefs.persist() }
         .fullScreenCover(isPresented: showOnboarding) {

@@ -12,6 +12,7 @@ struct FlightCard: View {
     var badge: AnyView? = nil
 
     @Environment(UserPrefs.self) private var prefs
+    @Environment(\.travelerCount) private var travelers
 
     private var isPreferred: Bool {
         ranking?.isPreferred ?? prefs.settings.airlinePreference.isPreferred(flight)
@@ -71,6 +72,11 @@ struct FlightCard: View {
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(tag.color)
                                 .lineLimit(1)
+                        } else if let each = Format.perPerson(flight.price, travelers: travelers, currency: flight.currency) {
+                            Text(each)
+                                .font(.caption2)
+                                .foregroundStyle(Theme.secondary)
+                                .lineLimit(1)
                         }
                     }
                 } else if flight.isSeparateTickets {
@@ -90,6 +96,7 @@ struct FlightCard: View {
     /// The one short note under the price, most important first.
     private var tag: (text: String, color: Color)? {
         if flight.isSeparateTickets { return ("Separate tickets", Theme.warning) }
+        if flight.layovers.contains(where: \.changeOfAirport) { return ("Airport change", Theme.warning) }
         if isCheapest { return ("Cheapest", Theme.accent) }
         if ranking?.isBoosted == true, let premium = ranking?.premium, premium > 0 {
             return ("+\(Format.price(premium, currency: flight.currency)) · yours", Theme.secondary)

@@ -93,6 +93,9 @@ struct SavedTripTile: View {
     private var detail: String {
         let airlines = trip.flights.flatMap(\.airlineCodes)
         var seen = Set<String>()
-        return airlines.filter { seen.insert($0).inserted }.prefix(2).map { AirlineBrand.name(for: $0) }.joined(separator: " · ")
+        var parts = airlines.filter { seen.insert($0).inserted }.prefix(2).map { AirlineBrand.name(for: $0) }
+        if trip.query.passengers.total > 1 { parts.append(trip.query.passengers.shortSummary) }
+        if trip.query.cabin != .economy { parts.append(trip.query.cabin.title) }
+        return parts.joined(separator: " · ")
     }
 }

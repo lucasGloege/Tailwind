@@ -16,6 +16,7 @@ struct SearchView: View {
     @State private var picking: AirportField?
     @State private var editingDate: DateField?
     @State private var showOptions = false
+    @State private var showTravelers = false
     @State private var swapTurns = 0.0
 
     enum AirportField: String, Identifiable {
@@ -69,6 +70,9 @@ struct SearchView: View {
         .sheet(isPresented: $showOptions) {
             SearchOptionsSheet(model: model)
         }
+        .sheet(isPresented: $showTravelers) {
+            TravelersSheet(passengers: $model.passengers, cabin: $model.cabin)
+        }
     }
 
     /// Header, ticket and the Search button.
@@ -88,7 +92,10 @@ struct SearchView: View {
         HStack(alignment: .firstTextBaseline) {
             Text("Where to?")
                 .font(.largeTitle.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Spacer()
+            travelersPill
             Menu {
                 Picker("Trip", selection: $model.isRoundTrip.animation(Theme.spring)) {
                     Text("Round trip").tag(true)
@@ -96,7 +103,7 @@ struct SearchView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(model.isRoundTrip ? "Round trip" : "One way")
+                    Text(model.isRoundTrip ? "Round" : "One way")
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                 }
                 .font(.subheadline.weight(.medium))
@@ -109,6 +116,24 @@ struct SearchView: View {
             .sensoryFeedback(.selection, trigger: model.isRoundTrip)
         }
         .padding(.top, 8)
+    }
+
+    private var travelersPill: some View {
+        Button { showTravelers = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.passengers.total > 1 ? "person.2.fill" : "person.fill")
+                    .font(.caption)
+                Text("\(model.passengers.total) · \(model.cabin.title)")
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(Theme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("\(model.passengers.summary), \(model.cabin.title)")
     }
 
     // MARK: Ticket

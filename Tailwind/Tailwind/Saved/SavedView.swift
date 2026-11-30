@@ -15,34 +15,43 @@ struct SavedView: View {
             if library.trips.isEmpty {
                 ContentUnavailableView(
                     "No saved trips",
-                    systemImage: "star",
-                    description: Text("Tap the star on a trip to save it here and keep an eye on the price.")
+                    systemImage: "suitcase",
+                    description: Text("Tap the star on a trip to save it here and keep an eye on the price. Mark it booked once you buy it.")
                 )
                 .padding(.top, 80)
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     summary
-                    if library.upcoming.isEmpty {
-                        Text("No upcoming trips")
+
+                    if !library.booked.isEmpty {
+                        sectionHeader("Booked", note: "\(library.booked.count) trip\(library.booked.count == 1 ? "" : "s")")
+                        VStack(spacing: 8) {
+                            ForEach(library.booked) { trip in
+                                Button { tap(trip) } label: { BookedStrip(trip: trip) }
+                                    .buttonStyle(PressableStyle())
+                                    .contextMenu {
+                                        Button("Not booked", systemImage: "arrow.uturn.backward") {
+                                            withAnimation(Theme.spring) { library.setBooked(trip.id, false) }
+                                        }
+                                        Button("Remove", systemImage: "trash", role: .destructive) {
+                                            withAnimation { library.remove(trip.id) }
+                                        }
+                                    }
+                            }
+                        }
+                    }
+
+                    sectionHeader("Watching", note: library.watching.isEmpty ? nil : lastCheckedText)
+                    if library.watching.isEmpty {
+                        Text("Save a trip to watch its price")
+                            .font(.subheadline)
                             .foregroundStyle(Theme.secondary)
                     } else {
-                        grid(library.upcoming)
-                        Text(lastCheckedText)
-                            .font(.caption)
-                            .foregroundStyle(Theme.tertiary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 4)
+                        grid(library.watching)
                     }
 
                     if !library.past.isEmpty {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Past").font(.headline)
-                            Spacer()
-                            Text("\(library.past.count) trip\(library.past.count == 1 ? "" : "s")")
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondary)
-                        }
-                        .padding(.top, 12)
+                        sectionHeader("Past", note: "\(library.past.count) trip\(library.past.count == 1 ? "" : "s")")
                         pastList
                     }
                 }
@@ -54,7 +63,7 @@ struct SavedView: View {
         .screenBackground()
         .refreshable { await library.refreshPrices() }
         .animation(Theme.spring, value: library.trips)
-        .navigationTitle("Saved")
+        .navigationTitle("Trips")
         .toolbar {
             if library.upcoming.count + library.past.count >= 2 {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -105,11 +114,25 @@ struct SavedView: View {
         }
     }
 
+    private func sectionHeader(_ title: String, note: String?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.headline)
+            Spacer()
+            if let note {
+                Text(note).font(.caption).foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(.top, 12)
+    }
+
     private var summary: some View {
-        let cheaper = library.upcoming.filter { ($0.priceChange ?? 0) < 0 }.count
+        let cheaper = library.watching.filter { ($0.priceChange ?? 0) < 0 }.count
         return VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 16) {
-            Text("\(Text("\(library.upcoming.count)").foregroundStyle(.primary).fontWeight(.medium)) upcoming")
+            Text("\(Text("\(library.watching.count)").foregroundStyle(.primary).fontWeight(.medium)) watching")
+            if !library.booked.isEmpty {
+                Text("\(Text("\(library.booked.count)").foregroundStyle(.primary).fontWeight(.medium)) booked")
+            }
             if cheaper > 0 {
                 Text("\(Text("\(cheaper)").foregroundStyle(Theme.priceDown).fontWeight(.medium)) cheaper since saved")
             }
@@ -200,5 +223,59 @@ struct SavedView: View {
             return "Pull down to check current prices"
         }
         return "Prices checked \(oldest.formatted(.relative(presentation: .named))) · pull to refresh"
+    }
+}
+
+/// A booked trip: airline color band, route, dates and a countdown.
+private struct BookedStrip: View {
+    let trip: SavedTrip
+
+    private var countdown: String {
+        guard let date = trip.departureDate else { return "" }
+        let days = LocalDate(Date()).days(until: date)
+        switch days {
+        case ..<1: return "Today"
+        case 1: return "Tomorrow"
+        default: return "in \(days) days"
+        }
+    }
+
+    var body: some View {
+        let airline = trip.mainAirline ?? ""
+        HStack(spacing: 0) {
+            LiveryView(code: airline, logoSize: 22)
+                .frame(width: 64)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(trip.origin) → \(trip.destination)")
+                        .font(.headline)
+                    Text(dates)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondary)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(countdown)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                    Text(trip.flights.first?.departure?.timeString ?? "")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondary)
+                }
+            }
+            .padding(.horizontal, 14)
+        }
+        .frame(height: 64)
+        .background(Color(hex: 0x141418))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+        .foregroundStyle(.primary)
+    }
+
+    private var dates: String {
+        let dep = trip.departureDate?.shortString ?? ""
+        if let ret = trip.returnDate { return "\(dep) – \(ret.shortString)" }
+        return "\(dep) · One way"
     }
 }

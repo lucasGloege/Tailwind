@@ -235,18 +235,22 @@ struct TripSummaryView: View {
     // MARK: Good to know
 
     private var goodToKnow: some View {
-        let facts = TripFacts(flights: flights)
+        let facts = TripFacts(flights: flights, cabin: query.cabin)
         return VStack(alignment: .leading, spacing: 0) {
             ListSectionHeader(title: "Good to know")
             ForEach(Array(facts.rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                HStack {
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
                     Text(row.0)
-                    Spacer()
-                    Text(row.1).foregroundStyle(Theme.secondary).monospacedDigit()
+                    Spacer(minLength: 8)
+                    Text(row.1)
+                        .foregroundStyle(row.0 == "Fare type" || row.0.hasPrefix("Airport change") || row.0.hasPrefix("Self-transfer")
+                                         ? Theme.warning : Theme.secondary)
+                        .monospacedDigit()
+                        .multilineTextAlignment(.trailing)
                 }
                 .font(.subheadline)
-                .frame(height: 44)
+                .padding(.vertical, 12)
             }
         }
     }
@@ -352,8 +356,7 @@ private struct BoardingPass: View {
     }
 
     private var travelers: String {
-        let n = query.passengers.total
-        return n == 1 ? "1 traveler" : "\(n) travelers"
+        query.passengers.shortSummary
     }
 
     var body: some View {
@@ -493,6 +496,12 @@ private struct BoardingPass: View {
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
+                    if let each = Format.perPerson(total?.price, travelers: query.passengers.total,
+                                                   currency: total?.currency ?? query.currency) {
+                        Text(each)
+                            .font(.caption)
+                            .foregroundStyle(Theme.paperSecondary)
+                    }
                 }
                 Spacer()
                 if let priceChange {
@@ -515,9 +524,8 @@ private struct BoardingPass: View {
         HStack(spacing: 8) {
             Circle().fill(Theme.ink).frame(width: 6, height: 6)
             Rectangle().fill(Theme.paperRule).frame(height: 1.5)
-            Text(stopsLabel(flight))
+            routeLabel(flight)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .fixedSize()
             Rectangle().fill(Theme.paperRule).frame(height: 1.5)
@@ -527,6 +535,15 @@ private struct BoardingPass: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(stopsLabel(flight))
+    }
+
+    private func routeLabel(_ flight: Flight) -> Text {
+        let base = Text(stopsLabel(flight)).foregroundStyle(Theme.ink)
+        guard flight.stops == 1, let verdict = LayoverVerdict.check(flight).first else { return base }
+        let flag = verdict.redFlag.map { " · \($0)" } ?? ""
+        let color = verdict.level == .tight || verdict.redFlag != nil ? Color(hex: 0xB45309)
+            : verdict.level == .comfortable ? Theme.paperPriceDown : Theme.paperSecondary
+        return base + Text(" · \(verdict.label)\(flag)").foregroundStyle(color)
     }
 
     private func stopsLabel(_ flight: Flight) -> String {
@@ -635,8 +652,23 @@ private struct BoardingPass: View {
 struct TripFacts {
     private(set) var rows: [(String, String)] = []
 
-    init(flights: [Flight]) {
+    init(flights: [Flight], cabin: CabinClass = .economy) {
         guard let out = flights.first else { return }
+        for (index, flight) in flights.enumerated() {
+            let leg = flights.count > 1 ? (index == 0 ? "Outbound" : "Return") : nil
+            for v in LayoverVerdict.check(flight) {
+                let title = leg.map { "\($0) layover, \(v.airport)" } ?? "Layover in \(v.airport)"
+                rows.append((title, "\(Format.duration(v.minutes)) · \(v.label)"))
+                if v.changeOfAirport {
+                    rows.append(("Airport change", "Different airport for your next flight. Allow time to cross town"))
+                } else if v.selfTransfer {
+                    rows.append(("Self-transfer at \(v.airport)", "Separate tickets: collect bags and check in again"))
+                }
+            }
+        }
+        if BasicEconomy.mayApply(to: flights, cabin: cabin) {
+            rows.append(("Fare type", "May be basic economy. Check before booking"))
+        }
         if let miles = ChartRoute(flights: flights).miles {
             rows.append(("Distance", "\(Int(miles.rounded()).formatted()) mi"))
         }
