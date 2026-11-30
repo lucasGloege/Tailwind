@@ -19,8 +19,8 @@ All tests should pass. They check that FlightKit builds the same request tokens 
 ### 2. Run a live search
 
 ```bash
-swift run flightkit SJC JFK 2026-12-20
-swift run flightkit SJC JFK 2026-12-20 2026-12-27   # round trip
+swift run tailwind-cli SJC JFK 2026-12-20
+swift run tailwind-cli SJC JFK 2026-12-20 2026-12-27   # round trip
 ```
 
 ### 3. Compare with Python fli
@@ -35,7 +35,7 @@ The flights and prices should match. Small differences in which rows appear are 
 If a live search fails, save the raw page and send it over:
 
 ```bash
-swift run flightkit SJC JFK 2026-12-20 --html page.html
+swift run tailwind-cli SJC JFK 2026-12-20 --html page.html
 ```
 
 ### 4. Create the app project

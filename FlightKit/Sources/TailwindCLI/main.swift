@@ -3,14 +3,14 @@ import Foundation
 
 // Command-line test harness for FlightKit. Run from the FlightKit folder:
 //
-//   swift run flightkit SJC JFK 2026-12-12              (one-way)
-//   swift run flightkit SJC JFK 2026-12-12 2026-12-15   (round trip)
-//   swift run flightkit SJC JFK 2026-12-12 --html page.html   (save raw page)
+//   swift run tailwind-cli SJC JFK 2026-12-12              (one-way)
+//   swift run tailwind-cli SJC JFK 2026-12-12 2026-12-15   (round trip)
+//   swift run tailwind-cli SJC JFK 2026-12-12 --html page.html   (save raw page)
 //
 // Compare against Python fli:  fli flights SJC JFK 2026-12-12
 
 func usage() -> Never {
-    print("usage: flightkit FROM TO YYYY-MM-DD [RETURN-DATE] [--html FILE]")
+    print("usage: tailwind-cli FROM TO YYYY-MM-DD [RETURN-DATE] [--html FILE]")
     exit(1)
 }
 

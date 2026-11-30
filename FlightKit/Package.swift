@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "FlightKit", targets: ["FlightKit"]),
-        .executable(name: "flightkit", targets: ["flightkit"]),
+        .executable(name: "tailwind-cli", targets: ["TailwindCLI"]),
     ],
     targets: [
         .target(
@@ -14,7 +14,7 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .executableTarget(
-            name: "flightkit",
+            name: "TailwindCLI",
             dependencies: ["FlightKit"]
         ),
         .testTarget(
