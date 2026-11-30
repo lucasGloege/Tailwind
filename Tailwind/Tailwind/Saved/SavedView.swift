@@ -9,7 +9,7 @@ struct SavedView: View {
     @State private var selection: [UUID] = []
     @State private var showPast = false
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let columns = Theme.tileColumns
 
     var body: some View {
         ScrollView {

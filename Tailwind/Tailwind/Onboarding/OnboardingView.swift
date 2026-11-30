@@ -44,6 +44,7 @@ struct OnboardingView: View {
             bottomBar
         }
         .animation(Theme.spring, value: step)
+        .readableWidth(760)
         .screenBackground()
         .sensoryFeedback(.impact(weight: .light), trigger: step)
     }

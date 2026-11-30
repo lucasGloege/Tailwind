@@ -6,6 +6,10 @@ struct SearchView: View {
     @Bindable var model: SearchModel
     @Binding var path: [Route]
     @Environment(LibraryStore.self) private var library
+    @Environment(\.horizontalSizeClass) private var hSize
+
+    /// Two columns on wide screens (iPhone Duo open).
+    private var isWide: Bool { hSize == .regular }
 
     @State private var picking: AirportField?
     @State private var editingDate: DateField?
@@ -24,23 +28,36 @@ struct SearchView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                ticket
-                optionsRow
-                Button("Search flights") { runSearch() }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!model.canSearch)
-
-                if !library.recents.isEmpty {
-                    recents.padding(.top, 16)
+            if isWide {
+                HStack(alignment: .top, spacing: Theme.columnGap) {
+                    composer.frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 24) {
+                        if !library.recents.isEmpty { recents }
+                        if !library.upcoming.isEmpty { savedTrips }
+                        if library.recents.isEmpty && library.upcoming.isEmpty {
+                            ContentUnavailableView("Your trips land here", systemImage: "airplane.departure",
+                                                   description: Text("Recent searches and saved trips show up on this side"))
+                                .padding(.top, 48)
+                        }
+                    }
+                    .padding(.top, 64)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if !library.upcoming.isEmpty {
-                    savedTrips.padding(.top, library.recents.isEmpty ? 16 : 8)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 32)
+            } else {
+                VStack(alignment: .leading, spacing: 16) {
+                    composer
+                    if !library.recents.isEmpty {
+                        recents.padding(.top, 16)
+                    }
+                    if !library.upcoming.isEmpty {
+                        savedTrips.padding(.top, library.recents.isEmpty ? 16 : 8)
+                    }
                 }
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.bottom, 32)
             }
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
         .screenBackground()
@@ -62,6 +79,18 @@ struct SearchView: View {
         }
         .sheet(isPresented: $showOptions) {
             SearchOptionsSheet(model: model)
+        }
+    }
+
+    /// Header, ticket, options and the Search button.
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            ticket
+            optionsRow
+            Button("Search flights") { runSearch() }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!model.canSearch)
         }
     }
 
@@ -227,21 +256,28 @@ struct SearchView: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
             ))
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Array(library.recents.prefix(8).enumerated()), id: \.element.id) { i, recent in
-                        Button { apply(recent) } label: { RecentStub(recent: recent) }
-                            .buttonStyle(PressableStyle())
-                            .contextMenu {
-                                Button("Remove", systemImage: "trash", role: .destructive) {
-                                    withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) }
-                                }
-                            }
+            if isWide {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], spacing: 8) { recentItems }
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) { recentItems }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recentItems: some View {
+        ForEach(Array(library.recents.prefix(8).enumerated()), id: \.element.id) { i, recent in
+            Button { apply(recent) } label: { RecentStub(recent: recent, fillsWidth: isWide) }
+                .buttonStyle(PressableStyle())
+                .contextMenu {
+                    Button("Remove", systemImage: "trash", role: .destructive) {
+                        withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) }
                     }
                 }
-            }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
         }
     }
 
@@ -250,19 +286,26 @@ struct SearchView: View {
     private var savedTrips: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(title: "Saved trips")
-            ScrollView(.horizontal) {
-                HStack(spacing: 12) {
-                    ForEach(library.upcoming.prefix(6)) { trip in
-                        Button { path.append(.summary(trip.query, trip.flights)) } label: {
-                            SavedTripTile(trip: trip).frame(width: 172)
-                        }
-                        .buttonStyle(PressableStyle())
-                        .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
-                    }
+            if isWide {
+                LazyVGrid(columns: Theme.tileColumns, spacing: 12) { savedItems }
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 12) { savedItems }
                 }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
+        }
+    }
+
+    @ViewBuilder
+    private var savedItems: some View {
+        ForEach(library.upcoming.prefix(6)) { trip in
+            Button { path.append(.summary(trip.query, trip.flights)) } label: {
+                SavedTripTile(trip: trip).frame(width: isWide ? nil : 172)
+            }
+            .buttonStyle(PressableStyle())
+            .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
         }
     }
 
@@ -296,6 +339,7 @@ struct SearchView: View {
 /// A small ticket stub for a recent search.
 private struct RecentStub: View {
     let recent: RecentSearch
+    var fillsWidth = false
 
     private var dates: String {
         if let ret = recent.returnDate { return "\(recent.departure.shortString) – \(ret.shortString)" }
@@ -316,7 +360,8 @@ private struct RecentStub: View {
         }
         .foregroundStyle(.primary)
         .padding(12)
-        .frame(width: 168, alignment: .leading)
+        .frame(width: fillsWidth ? nil : 168, alignment: .leading)
+        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
         .card()
     }
 }

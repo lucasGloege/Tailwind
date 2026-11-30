@@ -6,6 +6,8 @@ struct ResultsView: View {
     let query: FlightQuery
     let outbound: Flight?
     var includeNearby = false
+    /// Shown inside another screen's right pane (iPhone Duo): no nav chrome, no split.
+    var embedded = false
 
     @Environment(UserPrefs.self) private var prefs
     @Environment(LibraryStore.self) private var library
@@ -18,6 +20,17 @@ struct ResultsView: View {
     /// When set, only flights entirely on this airline are listed.
     @State private var airlineFilter: String?
     @State private var savedPing = 0
+    /// The flight shown in the right pane on wide screens.
+    @State private var pick: Pick?
+    @Environment(\.horizontalSizeClass) private var hSize
+
+    private struct Pick: Equatable {
+        let flight: Flight
+        let query: FlightQuery
+    }
+
+    /// List on the left, selection on the right (iPhone Duo open).
+    private var isSplit: Bool { hSize == .regular && !embedded }
 
     enum LoadState {
         case loading
@@ -32,8 +45,51 @@ struct ResultsView: View {
     private var isReturnLeg: Bool { outbound != nil }
 
     var body: some View {
+        Group {
+            if isSplit {
+                HStack(alignment: .top, spacing: Theme.columnGap) {
+                    list.frame(maxWidth: .infinity)
+                    detailPane.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+                .padding(.horizontal, 24)
+                .screenBackground()
+            } else if embedded {
+                list
+            } else {
+                list.screenBackground()
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embedded {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(title).font(.headline)
+                        Text(subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.secondary)
+                            .contentTransition(.numericText())
+                    }
+                }
+            }
+        }
+        .task {
+            if case .loading = state { await load() }
+        }
+        .sensoryFeedback(.success, trigger: savedPing)
+        .sensoryFeedback(.selection, trigger: pick)
+    }
+
+    private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if embedded {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.headline)
+                        Text(subtitle).font(.caption).foregroundStyle(Theme.secondary)
+                    }
+                    .padding(.top, 8)
+                }
                 PillSegmented(
                     options: [(value: SortMode.cheapest, title: "Cheapest"), (value: SortMode.best, title: "Best")],
                     selection: $sort
@@ -43,29 +99,44 @@ struct ResultsView: View {
 
                 content
             }
-            .padding(.horizontal, Theme.screenPadding)
+            .padding(.horizontal, isSplit || embedded ? 0 : Theme.screenPadding)
             .padding(.top, 4)
             .padding(.bottom, 32)
+            .readableWidth(isSplit || embedded ? .infinity : Theme.readableWidth)
         }
         .scrollIndicators(.hidden)
-        .screenBackground()
         .refreshable { await load() }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 0) {
-                    Text(title).font(.headline)
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.secondary)
-                        .contentTransition(.numericText())
+    }
+
+    // MARK: Right pane (wide screens)
+
+    @ViewBuilder
+    private var detailPane: some View {
+        if let pick {
+            Group {
+                if outbound == nil && pick.query.tripType == .roundTrip {
+                    ResultsView(query: pick.query, outbound: pick.flight, embedded: true)
+                } else {
+                    TripSummaryView(
+                        query: pick.query,
+                        flights: completedTrip(pick.flight, query: pick.query) ?? [pick.flight],
+                        embedded: true
+                    )
+                    .padding(.top, 8)
                 }
             }
+            .id(pick.flight.id)
+            .transition(.opacity.combined(with: .offset(y: 8)))
+        } else {
+            ContentUnavailableView(
+                "Pick a flight",
+                systemImage: "airplane",
+                description: Text(outbound == nil && query.tripType == .roundTrip
+                                  ? "Its return options show up here"
+                                  : "The full trip shows up here")
+            )
+            .padding(.top, 96)
         }
-        .task {
-            if case .loading = state { await load() }
-        }
-        .sensoryFeedback(.success, trigger: savedPing)
     }
 
     private var isLoaded: Bool {
@@ -192,14 +263,30 @@ struct ResultsView: View {
         }
     }
 
+    @ViewBuilder
     private func flightLink(_ flight: Flight, ranking: RankedFlight? = nil, query: FlightQuery,
                             isCheapest: Bool = false, badge: AnyView? = nil) -> some View {
-        NavigationLink(value: nextRoute(for: flight, query: query)) {
-            FlightCard(flight: flight, ranking: ranking, isCheapest: isCheapest, badge: badge)
+        if isSplit {
+            let selected = pick?.flight.id == flight.id
+            Button {
+                withAnimation(Theme.spring) { pick = Pick(flight: flight, query: query) }
+            } label: {
+                FlightCard(flight: flight, ranking: ranking, isCheapest: isCheapest, badge: badge)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                            .strokeBorder(Theme.accent, lineWidth: selected ? 1.5 : 0)
+                    }
+            }
+            .buttonStyle(PressableStyle())
+            .contextMenu { saveMenu(for: flight, query: query) }
+        } else {
+            NavigationLink(value: nextRoute(for: flight, query: query)) {
+                FlightCard(flight: flight, ranking: ranking, isCheapest: isCheapest, badge: badge)
+            }
+            .buttonStyle(PressableStyle())
+            .zoomSource(id: flight.id)
+            .contextMenu { saveMenu(for: flight, query: query) }
         }
-        .buttonStyle(PressableStyle())
-        .zoomSource(id: flight.id)
-        .contextMenu { saveMenu(for: flight, query: query) }
     }
 
     // MARK: Nearby

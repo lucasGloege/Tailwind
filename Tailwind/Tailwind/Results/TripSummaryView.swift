@@ -15,70 +15,103 @@ struct TripSummaryView: View {
     /// The last pick carries the trip total (return prices are round-trip totals).
     private var total: Flight? { flights.last }
 
+    /// Shown inside another screen (the right pane on iPhone Duo): no
+    /// navigation chrome; Save and Book sit inline.
+    var embedded = false
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                BoardingPass(query: query, flights: flights, total: total)
-
-                ForEach(Array(flights.enumerated()), id: \.offset) { index, flight in
-                    FlightTimelineCard(
-                        label: flights.count > 1 ? (index == 0 ? "Outbound" : "Return") : "Flight",
-                        flight: flight,
-                        startExpanded: index == 0
-                    )
-                }
-
-                if flights.contains(where: \.isSeparateTickets) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.warning)
-                        Text("Separate tickets. If you miss a connection, the next airline isn't required to rebook you.")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.secondary)
+        if embedded {
+            ScrollView {
+                VStack(spacing: 12) {
+                    details
+                    HStack(spacing: 8) {
+                        saveButton
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                        bookButton
                     }
-                    .padding(Theme.cardPadding)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .card()
+                    .padding(.top, 4)
                 }
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.top, 4)
-            .padding(.bottom, 24)
-        }
-        .scrollIndicators(.hidden)
-        .screenBackground()
-        .safeAreaInset(edge: .bottom) {
-            Button {
-                openURL(flightClient.bookingURL(for: flights, query: query))
-            } label: {
-                HStack(spacing: 6) {
-                    Text("Book on Google Flights")
-                    Image(systemName: "arrow.up.right")
-                        .font(.subheadline.weight(.semibold))
-                }
+            .scrollIndicators(.hidden)
+        } else {
+            ScrollView {
+                details
+                    .padding(.horizontal, Theme.screenPadding)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
+                    .readableWidth()
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
-            .background {
-                LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .center)
-                    .ignoresSafeArea()
+            .scrollIndicators(.hidden)
+            .screenBackground()
+            .safeAreaInset(edge: .bottom) {
+                bookButton
+                    .padding(.horizontal, Theme.screenPadding)
+                    .readableWidth()
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+                    .background {
+                        LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .center)
+                            .ignoresSafeArea()
+                    }
             }
-        }
-        .navigationTitle("Your trip")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(isSaved ? "Saved" : "Save", systemImage: isSaved ? "star.fill" : "star") {
-                    withAnimation(Theme.spring) { library.toggle(query: query, flights: flights) }
-                }
-                .tint(isSaved ? Theme.accent : .primary)
-                .contentTransition(.symbolEffect(.replace))
-                .sensoryFeedback(.success, trigger: isSaved)
+            .navigationTitle("Your trip")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { saveButton }
             }
         }
+    }
+
+    private var details: some View {
+        VStack(spacing: 12) {
+            BoardingPass(query: query, flights: flights, total: total)
+
+            ForEach(Array(flights.enumerated()), id: \.offset) { index, flight in
+                FlightTimelineCard(
+                    label: flights.count > 1 ? (index == 0 ? "Outbound" : "Return") : "Flight",
+                    flight: flight,
+                    startExpanded: index == 0
+                )
+            }
+
+            if flights.contains(where: \.isSeparateTickets) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.warning)
+                    Text("Separate tickets. If you miss a connection, the next airline isn't required to rebook you.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondary)
+                }
+                .padding(Theme.cardPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+            }
+        }
+    }
+
+    private var saveButton: some View {
+        Button(isSaved ? "Saved" : "Save", systemImage: isSaved ? "star.fill" : "star") {
+            withAnimation(Theme.spring) { library.toggle(query: query, flights: flights) }
+        }
+        .tint(isSaved ? Theme.accent : .primary)
+        .contentTransition(.symbolEffect(.replace))
+        .sensoryFeedback(.success, trigger: isSaved)
+    }
+
+    private var bookButton: some View {
+        Button {
+            openURL(flightClient.bookingURL(for: flights, query: query))
+        } label: {
+            HStack(spacing: 6) {
+                Text("Book on Google Flights")
+                Image(systemName: "arrow.up.right")
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+        .buttonStyle(PrimaryButtonStyle())
     }
 }
 

@@ -1,11 +1,14 @@
 import FlightKit
 import SwiftUI
+import UIKit
 
 /// One shared engine for the whole app.
 let flightClient = FlightSearchClient()
 
 @main
 struct TailwindApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -100,5 +103,24 @@ struct RootView: View {
     private func applyHomeAirport(force: Bool = false) {
         guard let code = prefs.settings.homeAirports.first, let airport = Directory.airport(code) else { return }
         if force || search.origin == nil { search.origin = airport }
+    }
+}
+
+/// Portrait-only on regular iPhones; free rotation on iPhone Duo.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Device.isFoldable(window: window) ? .allButUpsideDown : .portrait
+    }
+}
+
+enum Device {
+    /// iPhone Duo's displays (inner and outer) share a squarish ~1.4:1 aspect;
+    /// every other iPhone is around 2.1:1 or taller.
+    static func isFoldable(window: UIWindow?) -> Bool {
+        guard let screen = window?.windowScene?.screen else { return false }
+        let b = screen.bounds
+        let long = max(b.width, b.height), short = min(b.width, b.height)
+        return short > 0 && long / short < 1.6
     }
 }

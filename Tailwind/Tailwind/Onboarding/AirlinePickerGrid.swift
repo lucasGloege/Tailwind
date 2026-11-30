@@ -6,7 +6,7 @@ struct AirlinePickerGrid: View {
     @Environment(UserPrefs.self) private var prefs
     @State private var text = ""
 
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let columns = Theme.tileColumns
 
     private var popularCodes: [String] { AirlineBrand.popular.map(\.code) }
 

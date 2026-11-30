@@ -372,3 +372,21 @@ struct TicketTear: View {
         }
     }
 }
+
+// MARK: - Wide screens (iPhone Duo)
+
+extension Theme {
+    /// Comfortable reading width for single-column screens on wide displays.
+    static let readableWidth: CGFloat = 640
+    /// Gap between the two columns on wide screens — straddles the fold on iPhone Duo.
+    static let columnGap: CGFloat = 48
+    /// Grid that shows 2 tiles on a phone and 3–4 on iPhone Duo.
+    static let tileColumns = [GridItem(.adaptive(minimum: 152), spacing: 12)]
+}
+
+extension View {
+    /// Caps content at a readable width and centers it; no effect on regular iPhones.
+    func readableWidth(_ width: CGFloat = Theme.readableWidth) -> some View {
+        frame(maxWidth: width).frame(maxWidth: .infinity)
+    }
+}
