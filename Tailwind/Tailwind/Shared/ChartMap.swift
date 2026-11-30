@@ -116,7 +116,7 @@ struct ChartRoute: Equatable {
             return (line, Array(points.dropFirst().dropLast()))
         }
         let out = path(flights.first)
-        let back = flights.count > 1 ? path(flights.last) : ([], [])
+        let back: (line: [GeoPoint], stops: [GeoPoint]) = flights.count > 1 ? path(flights.last) : (line: [], stops: [])
         outbound = out.line
         returning = back.line
         stops = out.stops + back.stops
