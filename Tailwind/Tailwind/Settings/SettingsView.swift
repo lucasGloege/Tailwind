@@ -59,6 +59,44 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        AppIconPicker()
+                    } label: {
+                        HStack {
+                            Text("App icon")
+                            Spacer()
+                            Image(AppIconChoice.current.preview)
+                                .resizable()
+                                .frame(width: 28, height: 28)
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                    }
+                    Toggle("Sound effects", isOn: Binding(
+                        get: { prefs.settings.soundEffects },
+                        set: { prefs.settings.soundEffects = $0; if $0 { SoundFX.chime.play() } }))
+                        .tint(Theme.accent)
+                } header: {
+                    Text("Look and feel")
+                } footer: {
+                    Text("Board clatter, a chime when you save, a rip when you tear to book. Follows your silent switch.")
+                }
+
+                Section {
+                    alertToggle("Price drops", \.priceDrop)
+                    alertToggle("Target price reached", \.targetPrice)
+                    alertToggle("Price jumps", \.priceJump)
+                    alertToggle("Cheaper from nearby airports", \.nearby)
+                    alertToggle("Booking nudge, 3 weeks out", \.bookingNudge)
+                    alertToggle("Trip countdown", \.countdown)
+                    alertToggle("Check-in reminder", \.checkIn)
+                    alertToggle("Sunday digest", \.digest)
+                } header: {
+                    Text("Notifications")
+                } footer: {
+                    Text("Prices are checked in the background a few times a day, when iOS allows. Countdown and check-in reminders are for trips you mark as booked.")
+                }
+
+                Section {
                     LabeledContent("Version", value: appVersion)
                 } header: {
                     Text("About")
@@ -83,6 +121,17 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func alertToggle(_ title: String, _ key: WritableKeyPath<AlertSettings, Bool>) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { prefs.settings.alerts[keyPath: key] },
+            set: { on in
+                prefs.settings.alerts[keyPath: key] = on
+                if on { Task { await Notifier.requestPermissionIfNeeded() } }
+                Notifier.scheduleTripReminders(for: LibraryStore.shared.upcoming)
+            }))
+            .tint(Theme.accent)
     }
 
     private var appVersion: String {

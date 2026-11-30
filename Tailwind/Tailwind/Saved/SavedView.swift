@@ -91,6 +91,7 @@ struct SavedView: View {
                     tap(trip)
                 } label: {
                     SavedTripTile(trip: trip, selecting: selecting, selected: selection.contains(trip.id))
+                        .shimmer(recentlyDropped(trip))
                 }
                 .buttonStyle(PressableStyle())
                 .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
@@ -106,15 +107,26 @@ struct SavedView: View {
 
     private var summary: some View {
         let cheaper = library.upcoming.filter { ($0.priceChange ?? 0) < 0 }.count
-        return HStack(spacing: 16) {
+        return VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 16) {
             Text("\(Text("\(library.upcoming.count)").foregroundStyle(.primary).fontWeight(.medium)) upcoming")
             if cheaper > 0 {
                 Text("\(Text("\(cheaper)").foregroundStyle(Theme.priceDown).fontWeight(.medium)) cheaper since saved")
             }
             Spacer()
+          }
+          .font(.footnote)
+          .foregroundStyle(Theme.secondary)
+          if library.isRefreshing {
+              TakeoffIndicator().transition(.opacity)
+          }
         }
-        .font(.footnote)
-        .foregroundStyle(Theme.secondary)
+        .animation(Theme.spring, value: library.isRefreshing)
+    }
+
+    private func recentlyDropped(_ trip: SavedTrip) -> Bool {
+        guard let change = trip.priceChange, change < 0, let checked = trip.lastChecked else { return false }
+        return Date().timeIntervalSince(checked) < 24 * 3600
     }
 
     /// Past trips as quiet rows: airline color, route, dates, what you paid.

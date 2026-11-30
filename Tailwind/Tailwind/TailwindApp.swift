@@ -1,6 +1,7 @@
 import FlightKit
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// One shared engine for the whole app.
 let flightClient = FlightSearchClient()
@@ -9,9 +10,17 @@ let flightClient = FlightSearchClient()
 struct TailwindApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             RootView()
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background { BackgroundRefresh.schedule() }
+        }
+        .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
+            await BackgroundRefresh.run()
         }
     }
 }
@@ -37,8 +46,9 @@ struct RootView: View {
     @State private var searchPath: [Route] = []
     @State private var savedPath: [Route] = []
     @State private var search = SearchModel()
-    @State private var prefs = UserPrefs()
-    @State private var library = LibraryStore()
+    @State private var prefs = UserPrefs.shared
+    @State private var library = LibraryStore.shared
+    @State private var deepLink = DeepLink.shared
     @Namespace private var zoom
 
     private var showOnboarding: Binding<Bool> {
@@ -69,7 +79,12 @@ struct RootView: View {
         .environment(\.zoomNamespace, zoom)
         .environment(prefs)
         .environment(library)
-        .onAppear { applyHomeAirport() }
+        .onAppear {
+            applyHomeAirport()
+            WidgetBridge.publish(library.upcoming)
+        }
+        .onOpenURL { deepLink.handle($0) }
+        .onChange(of: deepLink.tripID) { openLinkedTrip() }
         .onChange(of: prefs.settings) { prefs.persist() }
         .fullScreenCover(isPresented: showOnboarding) {
             OnboardingView {
@@ -99,6 +114,15 @@ struct RootView: View {
         }
     }
 
+    /// A notification or the widget asked for a saved trip.
+    private func openLinkedTrip() {
+        guard let id = deepLink.tripID else { return }
+        deepLink.tripID = nil
+        guard let trip = library.trip(id) else { tab = .saved; return }
+        tab = .saved
+        savedPath = [.summary(trip.query, trip.flights)]
+    }
+
     /// Pre-fill "From" with the first home airport.
     private func applyHomeAirport(force: Bool = false) {
         guard let code = prefs.settings.homeAirports.first, let airport = Directory.airport(code) else { return }
@@ -108,6 +132,14 @@ struct RootView: View {
 
 /// Portrait-only on regular iPhones; free rotation on iPhone Duo.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    private let notificationRouter = NotificationRouter()
+
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = notificationRouter
+        return true
+    }
+
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         Device.isFoldable(window: window) ? .allButUpsideDown : .portrait

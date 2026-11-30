@@ -402,7 +402,12 @@ struct ResultsView: View {
         if let trip = completedTrip(flight, query: query) {
             let saved = library.isSaved(trip)
             Button(saved ? "Remove from Saved" : "Save trip", systemImage: saved ? "star.slash" : "star") {
+                let saving = !library.isSaved(trip)
                 withAnimation(Theme.spring) { library.toggle(query: query, flights: trip) }
+                if saving {
+                    SoundFX.chime.play()
+                    Task { await Notifier.requestPermissionIfNeeded() }
+                }
                 savedPing += 1
             }
         }

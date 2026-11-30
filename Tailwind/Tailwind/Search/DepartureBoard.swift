@@ -56,6 +56,9 @@ struct DepartureBoard: View {
         .background(Theme.board, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
         .animation(Theme.spring, value: rows.map(\.id))
+        .onAppear {
+            if !rows.isEmpty { SoundFX.flap.play(volume: 0.45) }
+        }
     }
 
     private func line(_ row: Row, index: Int) -> some View {

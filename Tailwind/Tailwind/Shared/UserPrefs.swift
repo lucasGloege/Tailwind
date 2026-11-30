@@ -10,14 +10,61 @@ struct UserSettings: Codable, Equatable {
     /// IATA codes of preferred airlines.
     var favoriteAirlines: [String] = []
     var tolerance: PremiumTolerance = .amount(50)
+    /// Which notifications to send.
+    var alerts = AlertSettings()
+    /// Board clatter, save chime, tear sound. Off by default.
+    var soundEffects = false
 
     var airlinePreference: AirlinePreference {
         AirlinePreference(airlines: Set(favoriteAirlines), tolerance: tolerance)
+    }
+
+    init() {}
+
+    // Every key is optional so older saved settings still load after new
+    // settings are added.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hasOnboarded = try c.decodeIfPresent(Bool.self, forKey: .hasOnboarded) ?? false
+        homeAirports = try c.decodeIfPresent([String].self, forKey: .homeAirports) ?? []
+        favoriteAirlines = try c.decodeIfPresent([String].self, forKey: .favoriteAirlines) ?? []
+        tolerance = (try? c.decodeIfPresent(PremiumTolerance.self, forKey: .tolerance)) ?? .amount(50)
+        alerts = (try? c.decodeIfPresent(AlertSettings.self, forKey: .alerts)) ?? AlertSettings()
+        soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? false
+    }
+}
+
+/// Notification switches. Everything is on except the Sunday digest.
+struct AlertSettings: Codable, Equatable {
+    var priceDrop = true
+    var targetPrice = true
+    var priceJump = true
+    var nearby = true
+    var bookingNudge = true
+    var countdown = true
+    var checkIn = true
+    var digest = false
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        priceDrop = try c.decodeIfPresent(Bool.self, forKey: .priceDrop) ?? true
+        targetPrice = try c.decodeIfPresent(Bool.self, forKey: .targetPrice) ?? true
+        priceJump = try c.decodeIfPresent(Bool.self, forKey: .priceJump) ?? true
+        nearby = try c.decodeIfPresent(Bool.self, forKey: .nearby) ?? true
+        bookingNudge = try c.decodeIfPresent(Bool.self, forKey: .bookingNudge) ?? true
+        countdown = try c.decodeIfPresent(Bool.self, forKey: .countdown) ?? true
+        checkIn = try c.decodeIfPresent(Bool.self, forKey: .checkIn) ?? true
+        digest = try c.decodeIfPresent(Bool.self, forKey: .digest) ?? false
     }
 }
 
 @Observable
 final class UserPrefs {
+    /// One instance for the app and its background work.
+    static let shared = UserPrefs()
+
     private static let key = "userSettings.v1"
 
     var settings: UserSettings
