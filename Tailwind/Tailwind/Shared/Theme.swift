@@ -342,3 +342,33 @@ struct FlightPath: View {
         .accessibilityLabel(stops == 0 ? "Nonstop" : "\(stops) stop\(stops == 1 ? "" : "s")")
     }
 }
+
+// MARK: - Ticket tear
+
+/// Dashed tear line with half-circle notches, for ticket-style cards.
+struct TicketTear: View {
+    var body: some View {
+        ZStack {
+            TearLine()
+                .stroke(Theme.raised, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .frame(height: 1)
+                .padding(.horizontal, 16)
+            HStack {
+                Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: -8)
+                Spacer()
+                Circle().fill(Theme.background).frame(width: 16, height: 16).offset(x: 8)
+            }
+        }
+        .frame(height: 16)
+        .accessibilityHidden(true)
+    }
+
+    private struct TearLine: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { p in
+                p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+                p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            }
+        }
+    }
+}

@@ -1,6 +1,7 @@
 import FlightKit
 import SwiftUI
 
+/// The search screen: a ticket you fill in, then recent searches and saved trips.
 struct SearchView: View {
     @Bindable var model: SearchModel
     @Binding var path: [Route]
@@ -8,7 +9,7 @@ struct SearchView: View {
 
     @State private var picking: AirportField?
     @State private var editingDate: DateField?
-    @State private var editingTimes: Leg?
+    @State private var showOptions = false
     @State private var swapTurns = 0.0
 
     enum AirportField: String, Identifiable {
@@ -21,41 +22,27 @@ struct SearchView: View {
         var id: String { rawValue }
     }
 
-    enum Leg: String, Identifiable {
-        case outbound, returning
-        var id: String { rawValue }
-    }
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Where to?")
-                    .font(.largeTitle.weight(.semibold))
-                    .padding(.top, 8)
-
-                PillSegmented(
-                    options: [(value: true, title: "Round trip"), (value: false, title: "One way")],
-                    selection: $model.isRoundTrip
-                )
-
-                airportsCard
-                datesCard
-                optionChips
-
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                ticket
+                optionsRow
                 Button("Search flights") { runSearch() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!model.canSearch)
-                    .padding(.top, 4)
 
                 if !library.recents.isEmpty {
-                    recents.padding(.top, 12)
+                    recents.padding(.top, 16)
+                }
+                if !library.upcoming.isEmpty {
+                    savedTrips.padding(.top, library.recents.isEmpty ? 16 : 8)
                 }
             }
             .padding(.horizontal, Theme.screenPadding)
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.immediately)
         .screenBackground()
         .toolbarVisibility(.hidden, for: .navigationBar)
         .onChange(of: model.departDate) { model.departDateChanged() }
@@ -73,150 +60,162 @@ struct SearchView: View {
                 earliest: field == .depart ? Calendar.current.startOfDay(for: .now) : model.departDate
             )
         }
-        .sheet(item: $editingTimes) { leg in
-            NavigationStack {
-                TimeWindowEditor(
-                    title: leg == .outbound ? (model.isRoundTrip ? "Outbound times" : "Flight times") : "Return times",
-                    window: leg == .outbound ? $model.outboundWindow : $model.returnWindow
-                )
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { editingTimes = nil }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showOptions) {
+            SearchOptionsSheet(model: model)
         }
     }
 
-    // MARK: Airports
+    // MARK: Header
 
-    private var airportsCard: some View {
-        ZStack(alignment: .trailing) {
-            VStack(spacing: 0) {
-                airportRow(label: "From", airport: model.origin) { picking = .origin }
-                CardDivider(leading: 68)
-                airportRow(label: "To", airport: model.destination) { picking = .destination }
-            }
-            .card()
-
-            Button {
-                withAnimation(Theme.spring) {
-                    model.swap()
-                    swapTurns += 180
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Where to?")
+                .font(.largeTitle.weight(.semibold))
+            Spacer()
+            Menu {
+                Picker("Trip", selection: $model.isRoundTrip.animation(Theme.spring)) {
+                    Text("Round trip").tag(true)
+                    Text("One way").tag(false)
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.raised, in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
-                    .rotationEffect(.degrees(swapTurns))
+                HStack(spacing: 4) {
+                    Text(model.isRoundTrip ? "Round trip" : "One way")
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(Theme.raised, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
             }
-            .buttonStyle(PressableStyle(scale: 0.94))
-            .padding(.trailing, 16)
-            .accessibilityLabel("Swap airports")
-            .sensoryFeedback(.impact(weight: .light), trigger: swapTurns)
+            .sensoryFeedback(.selection, trigger: model.isRoundTrip)
         }
+        .padding(.top, 8)
     }
 
-    private func airportRow(label: String, airport: Airport?, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Text(label)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.secondary)
-                    .frame(width: 40, alignment: .leading)
-                if let airport {
-                    Text(airport.code)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .contentTransition(.numericText())
-                    Text(airport.city ?? airport.name)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text("Choose airport")
-                        .font(.body)
-                        .foregroundStyle(Theme.secondary)
+    // MARK: Ticket
+
+    private var ticket: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                endpoint(label: "From", airport: model.origin, alignment: .leading) { picking = .origin }
+
+                ZStack {
+                    FlightPath(stops: 0, tint: Theme.tertiary, showsPlane: true)
+                    Button {
+                        withAnimation(Theme.spring) {
+                            model.swap()
+                            swapTurns += 180
+                        }
+                    } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .background(Theme.raised, in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+                            .rotationEffect(.degrees(swapTurns))
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.94))
+                    .accessibilityLabel("Swap airports")
+                    .sensoryFeedback(.impact(weight: .light), trigger: swapTurns)
                 }
-                Spacer(minLength: 56)
+                .padding(.top, 16)
+
+                endpoint(label: "To", airport: model.destination, alignment: .trailing) { picking = .destination }
             }
-            .padding(.horizontal, 16)
-            .frame(height: 48)
+            .padding(.horizontal, Theme.cardPadding)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+
+            TicketTear()
+
+            HStack(spacing: 0) {
+                dateCell(label: "Depart", date: model.departDate, alignment: .leading) { editingDate = .depart }
+                if model.isRoundTrip {
+                    dateCell(label: "Return", date: model.returnDate, alignment: .trailing) { editingDate = .returning }
+                        .transition(.opacity.combined(with: .offset(x: 8)))
+                }
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+        }
+        .card(radius: Theme.Radius.tile)
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+    }
+
+    private func endpoint(label: String, airport: Airport?, alignment: HorizontalAlignment,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: alignment, spacing: 2) {
+                Text(label)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+                Text(airport?.code ?? "···")
+                    .font(.system(size: 36, weight: .semibold))
+                    .foregroundStyle(airport == nil ? Theme.tertiary : Color.primary)
+                    .contentTransition(.numericText())
+                Text(airport.map { $0.city ?? $0.name } ?? "Choose airport")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .frame(width: 104, alignment: alignment == .leading ? .leading : .trailing)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(scale: 0.99))
+        .buttonStyle(PressableStyle())
     }
 
-    // MARK: Dates
-
-    private var datesCard: some View {
-        HStack(spacing: 0) {
-            dateCell(label: "Depart", date: model.departDate) { editingDate = .depart }
-            if model.isRoundTrip {
-                Rectangle().fill(Theme.separator).frame(width: 1).padding(.vertical, 12)
-                    .transition(.opacity)
-                dateCell(label: "Return", date: model.returnDate) { editingDate = .returning }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
-        }
-        .card()
-        .animation(Theme.spring, value: model.isRoundTrip)
-    }
-
-    private func dateCell(label: String, date: Date, action: @escaping () -> Void) -> some View {
+    private func dateCell(label: String, date: Date, alignment: HorizontalAlignment,
+                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: alignment, spacing: 2) {
                 Text(label).font(.caption).foregroundStyle(Theme.secondary)
                 Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .contentTransition(.numericText())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .trailing)
+            .padding(.horizontal, Theme.cardPadding)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(scale: 0.98))
+        .buttonStyle(PressableStyle(scale: 0.99))
     }
 
     // MARK: Options
 
-    private var optionChips: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                Chip(
-                    title: (model.isRoundTrip ? "Out · " : "") + TimeWindowText.summary(model.outboundWindow),
-                    systemImage: "clock",
-                    active: !model.outboundWindow.isEmpty
-                ) { editingTimes = .outbound }
+    private var optionsSummary: String {
+        let timesSet = !model.outboundWindow.isEmpty || (model.isRoundTrip && !model.returnWindow.isEmpty)
+        let times = timesSet ? "Custom times" : "Any time"
+        let nearby = model.includeNearby ? "Nearby airports on" : "Exact airports only"
+        return "\(times) · \(nearby)"
+    }
 
-                if model.isRoundTrip {
-                    Chip(
-                        title: "Back · " + TimeWindowText.summary(model.returnWindow),
-                        systemImage: "clock",
-                        active: !model.returnWindow.isEmpty
-                    ) { editingTimes = .returning }
-                    .transition(.scale.combined(with: .opacity))
-                }
-
-                Chip(
-                    title: "Nearby airports",
-                    systemImage: model.includeNearby ? "checkmark" : "plus",
-                    active: model.includeNearby
-                ) {
-                    withAnimation(Theme.snappy) { model.includeNearby.toggle() }
-                }
-                .sensoryFeedback(.selection, trigger: model.includeNearby)
+    private var optionsRow: some View {
+        Button { showOptions = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                Text(optionsSummary)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .contentTransition(.opacity)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.tertiary)
             }
-            .animation(Theme.spring, value: model.isRoundTrip)
+            .padding(.horizontal, Theme.cardPadding)
+            .frame(height: Theme.rowHeight)
+            .card()
         }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
+        .buttonStyle(PressableStyle(scale: 0.99))
     }
 
     // MARK: Recent
@@ -226,44 +225,45 @@ struct SearchView: View {
             SectionTitle(title: "Recent", trailing: AnyView(
                 Button("Clear") { withAnimation(Theme.spring) { library.clearRecents() } }
                     .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
             ))
-            VStack(spacing: 0) {
-                ForEach(Array(library.recents.prefix(6).enumerated()), id: \.element.id) { i, recent in
-                    if i > 0 { CardDivider(leading: 44) }
-                    Button { apply(recent) } label: { recentRow(recent) }
-                        .buttonStyle(PressableStyle(scale: 0.99))
-                        .contextMenu {
-                            Button("Remove", systemImage: "trash", role: .destructive) {
-                                withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) }
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Array(library.recents.prefix(8).enumerated()), id: \.element.id) { i, recent in
+                        Button { apply(recent) } label: { RecentStub(recent: recent) }
+                            .buttonStyle(PressableStyle())
+                            .contextMenu {
+                                Button("Remove", systemImage: "trash", role: .destructive) {
+                                    withAnimation(Theme.spring) { library.removeRecents(at: IndexSet(integer: i)) }
+                                }
                             }
-                        }
+                    }
                 }
             }
-            .card()
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
     }
 
-    private func recentRow(_ recent: RecentSearch) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondary)
-            Text("\(recent.origin) → \(recent.destination)")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.primary)
-            Spacer()
-            Text(recentDates(recent))
-                .font(.footnote)
-                .foregroundStyle(Theme.secondary)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: Theme.rowHeight)
-        .contentShape(Rectangle())
-    }
+    // MARK: Saved
 
-    private func recentDates(_ r: RecentSearch) -> String {
-        if let ret = r.returnDate { return "\(r.departure.shortString) – \(ret.shortString)" }
-        return "\(r.departure.shortString) · One way"
+    private var savedTrips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title: "Saved trips")
+            ScrollView(.horizontal) {
+                HStack(spacing: 12) {
+                    ForEach(library.upcoming.prefix(6)) { trip in
+                        Button { path.append(.summary(trip.query, trip.flights)) } label: {
+                            SavedTripTile(trip: trip).frame(width: 172)
+                        }
+                        .buttonStyle(PressableStyle())
+                        .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+        }
     }
 
     // MARK: Actions
@@ -279,7 +279,7 @@ struct SearchView: View {
         path.append(.outbound(query, includeNearby: model.includeNearby))
     }
 
-    /// Fill the form from a recent search. Dates in the past are left as they are.
+    /// Fill the ticket from a recent search. Dates in the past are left as they are.
     private func apply(_ recent: RecentSearch) {
         withAnimation(Theme.spring) {
             model.origin = Directory.airport(recent.origin)
@@ -290,6 +290,79 @@ struct SearchView: View {
                 if let r = recent.returnDate { model.returnDate = r.localNoon }
             }
         }
+    }
+}
+
+/// A small ticket stub for a recent search.
+private struct RecentStub: View {
+    let recent: RecentSearch
+
+    private var dates: String {
+        if let ret = recent.returnDate { return "\(recent.departure.shortString) – \(ret.shortString)" }
+        return "\(recent.departure.shortString) · One way"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(recent.origin)
+                FlightPath(stops: 0, tint: Theme.tertiary)
+                Text(recent.destination)
+            }
+            .font(.headline)
+            Text(dates)
+                .font(.caption)
+                .foregroundStyle(Theme.secondary)
+        }
+        .foregroundStyle(.primary)
+        .padding(12)
+        .frame(width: 168, alignment: .leading)
+        .card()
+    }
+}
+
+/// Times and nearby airports in one sheet.
+private struct SearchOptionsSheet: View {
+    @Bindable var model: SearchModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    NavigationLink {
+                        TimeWindowEditor(title: model.isRoundTrip ? "Outbound times" : "Flight times",
+                                         window: $model.outboundWindow)
+                    } label: {
+                        LabeledContent(model.isRoundTrip ? "Outbound" : "Flight",
+                                       value: TimeWindowText.summary(model.outboundWindow))
+                    }
+                    if model.isRoundTrip {
+                        NavigationLink {
+                            TimeWindowEditor(title: "Return times", window: $model.returnWindow)
+                        } label: {
+                            LabeledContent("Return", value: TimeWindowText.summary(model.returnWindow))
+                        }
+                    }
+                } header: {
+                    Text("Times")
+                }
+
+                Section {
+                    Toggle("Check nearby airports", isOn: $model.includeNearby)
+                } footer: {
+                    Text("Also looks at major airports within about 75 miles of either end")
+                }
+            }
+            .navigationTitle("Options")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -314,6 +387,6 @@ private struct DateSheet: View {
                 }
                 .onChange(of: date) { dismiss() }
         }
-        .presentationDetents([.height(470)])
+        .presentationDetents([.height(468)])
     }
 }
