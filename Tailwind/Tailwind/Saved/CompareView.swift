@@ -26,7 +26,7 @@ struct CompareView: View {
         let prices = trips.map(\.currentPrice)
         rows.append(Row(label: "Price", values: trips.map { Format.price($0.currentPrice, currency: $0.currency) },
                         best: bestIndex(prices)))
-        rows.append(Row(label: "Airline", values: trips.map { $0.flights.first.map(Format.airlines) ?? "—" }, best: nil))
+        rows.append(Row(label: "Airline", values: trips.map { trip in trip.flights.first.map { Format.airlines($0) } ?? "—" }, best: nil))
 
         let legCount = trips.map(\.flights.count).max() ?? 1
         for leg in 0..<legCount {
