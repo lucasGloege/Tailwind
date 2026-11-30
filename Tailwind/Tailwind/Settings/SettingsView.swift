@@ -59,6 +59,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    LabeledContent("Version", value: appVersion)
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text("Tailwind shows prices and flights from Google Flights. Prices can change until you book. Not affiliated with Google.")
+                }
+
+                Section {
                     Button("Run setup again") {
                         prefs.settings.hasOnboarded = false
                         if showsDone { dismiss() }
@@ -75,6 +83,13 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
     }
 
     private var toleranceText: String {
