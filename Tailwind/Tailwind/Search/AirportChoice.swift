@@ -8,6 +8,9 @@ struct AirportChoice: Hashable {
     var airports: [Airport]
     /// "Home", "Chicago"… `nil` for a single airport.
     var areaName: String?
+    /// The place you're really going when it has no airport of its own
+    /// ("Lake Tahoe" for RNO).
+    var nearTo: String?
 
     init(_ airport: Airport) {
         airports = [airport]
@@ -25,6 +28,13 @@ struct AirportChoice: Hashable {
         AirportChoice(airports: codes.compactMap { Directory.airport($0) }, areaName: "Home")
     }
 
+    /// A country, a city's airports, or the nearest ones to a town.
+    static func place(_ place: PlaceResolver.Place, nearTo: String? = nil) -> AirportChoice? {
+        var choice = AirportChoice(airports: place.codes.compactMap { Directory.airport($0) }, areaName: place.name)
+        choice?.nearTo = nearTo
+        return choice
+    }
+
     static func metro(_ metro: Directory.Metro) -> AirportChoice? {
         AirportChoice(airports: metro.codes.compactMap { Directory.airport($0) }, areaName: metro.name)
     }
@@ -35,7 +45,7 @@ struct AirportChoice: Hashable {
         guard airports.count > 1 else { return airports.first.map { AirportChoice($0) } }
         if Set(codes) == Set(home) { return AirportChoice(airports: airports, areaName: "Home") }
         let metro = Directory.metros.first { Set($0.codes) == Set(codes) }
-        return AirportChoice(airports: airports, areaName: metro?.name ?? "Area")
+        return AirportChoice(airports: airports, areaName: metro?.name)
     }
 
     var main: Airport { airports[0] }
@@ -44,11 +54,16 @@ struct AirportChoice: Hashable {
     var others: [Airport] { Array(airports.dropFirst()) }
 
     /// Big line on the ticket: the city.
-    var title: String { main.city ?? main.name }
+    var title: String {
+        // A country or city area by its name; home by the main city.
+        if isArea, let areaName, areaName != "Home" { return areaName }
+        return main.city ?? main.name
+    }
 
     /// Small line on the ticket: the airport, or what else is searched
     /// ("+ San Jose (SJC)", "+ MDW", "+ LGA, EWR").
     var subtitle: String? {
+        if let nearTo { return "Nearest to \(nearTo)" }
         guard isArea else { return main.city == nil ? nil : main.name }
         if others.count == 1, let other = others.first {
             return "+ \(other.city ?? other.name) (\(other.code))"

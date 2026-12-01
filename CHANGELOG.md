@@ -7,8 +7,10 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 - Search opens calm: just "Where to?", where you fly from, and a few recent
   routes. Dates appear after a destination, Search after the dates
-- Your home airports are searched together (SFO + SJC), and any city with
-  several airports can be searched as one ("All airports" in the picker)
+- Your home airports are searched together (SFO + SJC), and any city or
+  country with several airports can be searched as one ("All airports")
+- The airport picker finds places with no airport too (Lake Tahoe, Banff,
+  Disneyland) and flies you to the nearest one
 - Travelers, cabin and trip type fold into one line under the ticket
 - Pills are spaced to look even; the save star pulses; icons crossfade;
   the panel rubber-bands at its ends
