@@ -71,7 +71,7 @@ struct TripTipCard: View {
         guard let out = flights.first else { return "" }
         var s = "You land at \(out.arrival?.timeString ?? "") local time"
         if out.arrivalDayOffset > 0 { s += ", \(out.arrivalDayOffset == 1 ? "the next day" : "\(out.arrivalDayOffset) days later")" }
-        if let tight = flights.flatMap { LayoverVerdict.check($0) }.first(where: { $0.level == .tight }) {
+        if let tight = flights.flatMap({ LayoverVerdict.check($0) }).first(where: { $0.level == .tight }) {
             s += ". Your connection in \(tight.airport) is tight (\(Format.duration(tight.minutes)))"
         }
         return s + "."
