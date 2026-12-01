@@ -129,6 +129,51 @@ public enum Directory {
         return Array(picks.prefix(limit).map(\.0))
     }
 
+    /// A city with several airports people fly from, searched together the
+    /// way Google Flights does for "New York" or "London". The Bay Area is
+    /// here too: Google only does that for San Jose, not San Francisco.
+    public struct Metro: Hashable, Sendable {
+        public let name: String
+        public let codes: [String]
+    }
+
+    public static let metros: [Metro] = [
+        Metro(name: "New York", codes: ["JFK", "EWR", "LGA"]),
+        Metro(name: "San Francisco Bay Area", codes: ["SFO", "SJC", "OAK"]),
+        Metro(name: "Los Angeles", codes: ["LAX", "BUR", "LGB", "SNA", "ONT"]),
+        Metro(name: "Chicago", codes: ["ORD", "MDW"]),
+        Metro(name: "Washington", codes: ["IAD", "DCA", "BWI"]),
+        Metro(name: "Miami", codes: ["MIA", "FLL"]),
+        Metro(name: "Houston", codes: ["IAH", "HOU"]),
+        Metro(name: "Dallas", codes: ["DFW", "DAL"]),
+        Metro(name: "London", codes: ["LHR", "LGW", "STN", "LTN", "LCY"]),
+        Metro(name: "Paris", codes: ["CDG", "ORY"]),
+        Metro(name: "Milan", codes: ["MXP", "LIN", "BGY"]),
+        Metro(name: "Rome", codes: ["FCO", "CIA"]),
+        Metro(name: "Tokyo", codes: ["HND", "NRT"]),
+        Metro(name: "Osaka", codes: ["KIX", "ITM"]),
+        Metro(name: "Seoul", codes: ["ICN", "GMP"]),
+        Metro(name: "Shanghai", codes: ["PVG", "SHA"]),
+        Metro(name: "Beijing", codes: ["PEK", "PKX"]),
+        Metro(name: "Stockholm", codes: ["ARN", "BMA"]),
+        Metro(name: "Toronto", codes: ["YYZ", "YTZ"]),
+        Metro(name: "São Paulo", codes: ["GRU", "CGH"]),
+        Metro(name: "Buenos Aires", codes: ["EZE", "AEP"]),
+    ]
+
+    /// Metro areas whose name matches what was typed ("chic", "bay area",
+    /// "new york") or that include an airport whose code was typed.
+    public static func searchMetros(_ text: String) -> [Metro] {
+        let q = text.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { return [] }
+        let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+        let wanted = fold(q)
+        return metros.filter { metro in
+            let name = fold(metro.name)
+            return name.hasPrefix(wanted) || name.contains(" " + wanted) || metro.codes.contains(q.uppercased())
+        }
+    }
+
     /// Large airports with scheduled service in a country (ISO 3166 alpha-2),
     /// best-known hubs first.
     public static func majorAirports(inCountry iso: String, limit: Int = 4) -> [Airport] {

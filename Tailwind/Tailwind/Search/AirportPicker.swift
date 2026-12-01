@@ -1,38 +1,56 @@
 import FlightKit
 import SwiftUI
 
+/// Pick an airport, every airport in a city ("Chicago · ORD + MDW"), or your
+/// home airports together.
 struct AirportPicker: View {
     let title: String
-    let onPick: (Airport) -> Void
+    /// Offered at the top before you type ("Home · SFO + SJC").
+    var home: AirportChoice? = nil
+    let onPick: (AirportChoice) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
 
     private var results: [Airport] { Directory.searchAirports(text, limit: 40) }
+    private var areas: [AirportChoice] { Directory.searchMetros(text).compactMap(AirportChoice.metro) }
 
     var body: some View {
         NavigationStack {
-            List(results) { airport in
-                Button {
-                    onPick(airport)
-                    dismiss()
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(airport.code)
-                            .font(.headline.monospaced())
-                            .frame(width: 48, alignment: .leading)
-                        Text(airport.name)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+            List {
+                if text.isEmpty, let home {
+                    Section {
+                        areaRow(home, label: "Home airports", icon: "house.fill")
                     }
-                    .foregroundStyle(.primary)
+                }
+                if !areas.isEmpty {
+                    Section("All airports") {
+                        ForEach(areas, id: \.self) { areaRow($0, label: $0.areaName ?? "", icon: "building.2.fill") }
+                    }
+                }
+                if !results.isEmpty {
+                    Section(areas.isEmpty ? "" : "One airport") {
+                        ForEach(results) { airport in
+                            Button { pick(AirportChoice(airport)) } label: {
+                                HStack(spacing: 12) {
+                                    Text(airport.code)
+                                        .font(.headline.monospaced())
+                                        .frame(width: 48, alignment: .leading)
+                                    Text(airport.name)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                                .foregroundStyle(.primary)
+                            }
+                        }
+                    }
                 }
             }
             .overlay {
-                if text.isEmpty {
+                if text.isEmpty && home == nil {
                     ContentUnavailableView("Search airports", systemImage: "airplane.departure",
                                            description: Text("Type a city, airport name or code."))
-                } else if results.isEmpty {
+                } else if !text.isEmpty && results.isEmpty && areas.isEmpty {
                     ContentUnavailableView.search(text: text)
                 }
             }
@@ -45,5 +63,29 @@ struct AirportPicker: View {
                 }
             }
         }
+    }
+
+    private func areaRow(_ choice: AirportChoice, label: String, icon: String) -> some View {
+        Button { pick(choice) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 48, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label)
+                    Text(choice.codesText)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.primary)
+        }
+        .accessibilityLabel("\(label), \(choice.codes.joined(separator: ", "))")
+    }
+
+    private func pick(_ choice: AirportChoice) {
+        onPick(choice)
+        dismiss()
     }
 }

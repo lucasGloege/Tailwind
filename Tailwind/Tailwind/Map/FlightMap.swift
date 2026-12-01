@@ -15,6 +15,9 @@ final class MapStage {
     /// The search ticket's airports.
     private(set) var origin: Airport?
     private(set) var destination: Airport?
+    /// Other airports searched with them (SJC with SFO, MDW with ORD).
+    private(set) var originAlso: [Airport] = []
+    private(set) var destinationAlso: [Airport] = []
     /// A specific trip being looked at (results row picked, trip screen).
     private(set) var focus: [Flight]?
     /// Every saved trip (Trips tab).
@@ -23,8 +26,16 @@ final class MapStage {
     init(mode: Mode) { self.mode = mode }
 
     func setTicket(origin: Airport?, destination: Airport?) {
-        if self.origin?.code != origin?.code { self.origin = origin }
-        if self.destination?.code != destination?.code { self.destination = destination }
+        setTicket(from: origin.map { [$0] } ?? [], to: destination.map { [$0] } ?? [])
+    }
+
+    /// The first airport of each end is the main one; the rest get small dots.
+    func setTicket(from: [Airport], to: [Airport]) {
+        if origin?.code != from.first?.code { origin = from.first }
+        if destination?.code != to.first?.code { destination = to.first }
+        let fromRest = Array(from.dropFirst()), toRest = Array(to.dropFirst())
+        if originAlso.map(\.code) != fromRest.map(\.code) { originAlso = fromRest }
+        if destinationAlso.map(\.code) != toRest.map(\.code) { destinationAlso = toRest }
     }
 
     func show(_ flights: [Flight]?) {
@@ -115,6 +126,15 @@ private struct MapScene {
             if let o, let origin = stage.origin {
                 scene.dots.append(MapDot(id: "o", point: o, code: origin.code, kind: .origin))
             }
+            let originArea = stage.originAlso.compactMap { a in GeoPoint(a).map { (a, $0) } }
+            for (airport, point) in originArea {
+                scene.dots.append(MapDot(id: "o-\(airport.code)", point: point, code: airport.code, kind: .small))
+            }
+            for airport in stage.destinationAlso where stage.destination != nil {
+                if let point = GeoPoint(airport) {
+                    scene.dots.append(MapDot(id: "d-\(airport.code)", point: point, code: airport.code, kind: .small))
+                }
+            }
             if let o, let d, let destination = stage.destination, o != d {
                 let points = o.greatCircle(to: d, count: max(16, Int(o.angle(to: d) * 160)))
                 scene.lines.append(MapLine(id: "out", points: points, color: Theme.accent, width: 3, dashed: false))
@@ -123,8 +143,11 @@ private struct MapScene {
                 scene.camera = fit(points)
                 scene.key = "route-\(stage.origin?.code ?? "")-\(destination.code)"
             } else if let o {
-                scene.camera = .camera(MapCamera(centerCoordinate: o.coordinate, distance: 90_000))
-                scene.key = "origin-\(stage.origin?.code ?? "")"
+                // Home with two airports: frame both, else zoom in on the one.
+                scene.camera = originArea.isEmpty
+                    ? .camera(MapCamera(centerCoordinate: o.coordinate, distance: 90_000))
+                    : fit([o] + originArea.map(\.1))
+                scene.key = "origin-\(([stage.origin?.code ?? ""] + stage.originAlso.map(\.code)).joined(separator: "+"))"
             } else {
                 scene.camera = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: 39, longitude: -98), distance: 6_000_000))
                 scene.key = "empty"

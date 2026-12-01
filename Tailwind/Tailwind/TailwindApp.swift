@@ -59,7 +59,8 @@ struct RootView: View {
             if new == tab {
                 withAnimation(Theme.spring) {
                     switch new {
-                    case .search: searchPath = []
+                    // At the first screen already: start the search over.
+                    case .search: if searchPath.isEmpty { search.startOver() } else { searchPath = [] }
                     case .saved: savedPath = []
                     case .ask: askPath = []
                     case .settings: break
@@ -77,7 +78,7 @@ struct RootView: View {
     var body: some View {
         TabView(selection: tabSelection) {
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) {
-                MapScreen(stage: searchStage) {
+                MapScreen(stage: searchStage, initial: .low) {
                     NavigationStack(path: $searchPath) {
                         SearchView(model: search, path: $searchPath)
                             .navigationDestination(for: Route.self) { route in
@@ -169,10 +170,10 @@ struct RootView: View {
         savedPath = [.summary(trip.query, trip.flights)]
     }
 
-    /// Pre-fill "From" with the first home airport.
+    /// Pre-fill "From" with your home airports, all searched together.
     private func applyHomeAirport(force: Bool = false) {
-        guard let code = prefs.settings.homeAirports.first, let airport = Directory.airport(code) else { return }
-        if force || search.origin == nil { search.origin = airport }
+        guard let home = AirportChoice.home(prefs.settings.homeAirports) else { return }
+        if force || search.from == nil { search.from = home }
     }
 }
 

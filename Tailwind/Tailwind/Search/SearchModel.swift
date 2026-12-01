@@ -4,8 +4,9 @@ import Observation
 
 @Observable
 final class SearchModel {
-    var origin: Airport?
-    var destination: Airport?
+    /// One airport or several searched together (home, a whole city).
+    var from: AirportChoice?
+    var to: AirportChoice?
     var isRoundTrip = true
     var departDate = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now
     var returnDate = Calendar.current.date(byAdding: .day, value: 21, to: .now) ?? .now
@@ -15,14 +16,23 @@ final class SearchModel {
     var includeNearby = true
     var passengers = Passengers()
     var cabin: CabinClass = .economy
+    /// The ticket asks for dates only after a destination, and shows Search
+    /// only once they're chosen.
+    var departPicked = false
+    var returnPicked = false
+
+    var origin: Airport? { from?.main }
+    var destination: Airport? { to?.main }
+
+    var datesReady: Bool { departPicked && (!isRoundTrip || returnPicked) }
 
     var canSearch: Bool { query != nil }
 
     var query: FlightQuery? {
-        guard let origin, let destination, origin.code != destination.code else { return nil }
+        guard let from, let to, Set(from.codes).isDisjoint(with: to.codes) else { return nil }
         return FlightQuery(
-            origins: [origin.code],
-            destinations: [destination.code],
+            origins: from.codes,
+            destinations: to.codes,
             departureDate: LocalDate(departDate),
             returnDate: isRoundTrip ? LocalDate(returnDate) : nil,
             passengers: passengers,
@@ -33,7 +43,7 @@ final class SearchModel {
     }
 
     func swap() {
-        (origin, destination) = (destination, origin)
+        (from, to) = (to, from)
     }
 
     /// Keeps the return on or after departure.
@@ -41,5 +51,12 @@ final class SearchModel {
         if returnDate < departDate {
             returnDate = Calendar.current.date(byAdding: .day, value: 7, to: departDate) ?? departDate
         }
+    }
+
+    /// Back to the first question, keeping where you fly from.
+    func startOver() {
+        to = nil
+        departPicked = false
+        returnPicked = false
     }
 }

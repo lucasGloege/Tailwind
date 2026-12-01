@@ -87,6 +87,10 @@ struct RecentSearch: Codable, Hashable, Identifiable {
     var destination: String
     var departure: LocalDate
     var returnDate: LocalDate?
+    /// Every airport searched at each end (home, a whole city). Older
+    /// recents don't have them; `origin` / `destination` are the first.
+    var origins: [String]? = nil
+    var destinations: [String]? = nil
 
     var id: String { "\(origin)-\(destination)-\(departure.iso)-\(returnDate?.iso ?? "ow")" }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// How tall the panel over the map is.
 enum PanelDetent: CaseIterable {
-    /// Mostly map: just the top of the panel.
+    /// Mostly map: room for one question (Search's "Where to?").
     case low
     case medium
     /// Nearly full screen.
@@ -17,7 +17,13 @@ struct MapScreen<Panel: View>: View {
 
     @Environment(UserPrefs.self) private var prefs
     @Environment(\.horizontalSizeClass) private var hSize
-    @State private var detent: PanelDetent = .medium
+    @State private var detent: PanelDetent
+
+    init(stage: MapStage, initial: PanelDetent = .medium, @ViewBuilder panel: @escaping () -> Panel) {
+        self.stage = stage
+        self.panel = panel
+        _detent = State(initialValue: initial)
+    }
     @GestureState private var drag: CGFloat = 0
 
     private let handleHeight: CGFloat = 22
@@ -31,6 +37,11 @@ struct MapScreen<Panel: View>: View {
             }
         }
         .environment(\.mapStage, stage)
+        .environment(\.panelDetent, hSize == .regular ? .high : detent)
+        .environment(\.requestPanelDetent, PanelRequest { new in
+            guard hSize != .regular, new != detent else { return }
+            detent = new
+        })
     }
 
     // MARK: Phone
@@ -38,7 +49,7 @@ struct MapScreen<Panel: View>: View {
     private func height(_ d: PanelDetent, in geo: GeometryProxy) -> CGFloat {
         let full = geo.size.height
         switch d {
-        case .low: return 132
+        case .low: return 200
         case .medium: return max(320, full * 0.5)
         case .high: return full - 12
         }
@@ -46,7 +57,7 @@ struct MapScreen<Panel: View>: View {
 
     private func compact(_ geo: GeometryProxy) -> some View {
         let base = height(detent, in: geo)
-        let current = min(height(.high, in: geo), max(height(.low, in: geo) - 40, base - drag))
+        let current = rubberBanded(base - drag, in: geo)
         // The map is taller than the screen by the panel's height and slid
         // up by the same amount, so its middle is the middle of the part you
         // can see. That centers the globe camera (long routes), which MapKit
@@ -119,6 +130,16 @@ struct MapScreen<Panel: View>: View {
             }
     }
 
+    /// Past the top or bottom height the panel still follows your finger,
+    /// but less and less, then springs back when you let go.
+    private func rubberBanded(_ raw: CGFloat, in geo: GeometryProxy) -> CGFloat {
+        let lo = height(.low, in: geo), hi = height(.high, in: geo)
+        func stretch(_ over: CGFloat) -> CGFloat { over * 0.55 * 240 / (240 + over * 0.55) }
+        if raw > hi { return hi + stretch(raw - hi) }
+        if raw < lo { return lo - stretch(lo - raw) }
+        return raw
+    }
+
     private func dragGesture(_ geo: GeometryProxy) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .updating($drag) { value, state, _ in state = value.translation.height }
@@ -186,10 +207,24 @@ struct MapScreen<Panel: View>: View {
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .glassEffect(.regular, in: Circle())
-                .contentTransition(.symbolEffect(.replace))
+                // A soft blur crossfade between the two icons.
+                .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
         }
         .buttonStyle(PressableStyle(scale: 0.92))
         .accessibilityLabel(prefs.settings.mapSatellite ? "Show map" : "Show satellite")
         .sensoryFeedback(.selection, trigger: prefs.settings.mapSatellite)
     }
+}
+
+/// Lets a screen in the panel move it: Search drops to its low height for
+/// "Where to?" and rises once there's a trip to show.
+struct PanelRequest {
+    let move: (PanelDetent) -> Void
+    func callAsFunction(_ detent: PanelDetent) { move(detent) }
+}
+
+extension EnvironmentValues {
+    /// How tall the panel is right now (`.high` for the Duo column).
+    @Entry var panelDetent: PanelDetent = .medium
+    @Entry var requestPanelDetent = PanelRequest { _ in }
 }
