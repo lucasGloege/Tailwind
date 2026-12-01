@@ -222,7 +222,6 @@ struct FlightMap: View {
                   ? MapStyle.imagery(elevation: .realistic)
                   : MapStyle.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
-        .annotationTitles(.hidden)
         .onAppear { apply(scene, animated: false) }
         .onChange(of: scene.key) { apply(MapScene.build(stage), animated: true) }
     }
