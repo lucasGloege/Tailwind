@@ -17,6 +17,11 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - One-tap ✕ back to search; tapping the Search tab again does the same
 - Tab bar always visible (no more lag when going back)
 - Ask: "See it in Trips" after saving
+- Ask understands more: towns with no airport (Cary → Raleigh–Durham), "land
+  before 5 pm" and "fly home in the morning", leave/return dates like
+  "December 10–14", months that fall next year, and says plainly when you
+  ask for trains, hotels or booking. It no longer invents a destination,
+  dates or extra travelers
 - Removed the custom night-chart globe in favor of Apple Maps
 - Fewer notifications: removed the Sunday digest and the 3-week booking nudge
 - Removed the Compare screen for saved trips

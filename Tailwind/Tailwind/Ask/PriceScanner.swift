@@ -62,6 +62,10 @@ enum PriceScanner {
         var cabin: CabinClass
         var nonstopOnly: Bool
         var departAfterMinute: Int?
+        /// Land by this time on the day you leave ("before 5 pm").
+        var arriveBeforeMinute: Int?
+        /// The flight home leaves before this time ("the morning").
+        var returnBeforeMinute: Int?
         var arriveBy: LocalDate?
         var busy: [BusyBlock]
         var holidays: [Holiday]
@@ -155,6 +159,12 @@ enum PriceScanner {
             if after > 22 * 60 { return nil }
             p.outboundWindow.departAfter = after
         }
+        if let by = r.arriveBeforeMinute {
+            p.outboundWindow.arriveBefore = min(p.outboundWindow.arriveBefore ?? by, by)
+        }
+        if let before = r.returnBeforeMinute, p.back != nil {
+            p.returnWindow.departBefore = min(p.returnWindow.departBefore ?? before, before)
+        }
         return p
     }
 
@@ -190,7 +200,11 @@ enum PriceScanner {
                     // FlightSearchClient actor, so three still run at once.
                 group.addTask { @MainActor in
                     guard let found = try? await flightClient.searchOutbound(query) else { return nil }
-                    let flights = found.cheapestFirst.filter { pair.outboundWindow.allows($0) && $0.price != nil }
+                    // "Land by 5 pm" means that day, not 9 am the next morning.
+                    let sameDay = r.arriveBeforeMinute != nil
+                    let flights = found.cheapestFirst.filter {
+                        pair.outboundWindow.allows($0) && $0.price != nil && (!sameDay || $0.arrivalDayOffset == 0)
+                    }
                     return PairResult(pair: pair, query: query, flights: flights)
                 }
             }

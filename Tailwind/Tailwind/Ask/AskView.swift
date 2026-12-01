@@ -9,10 +9,10 @@ struct AskView: View {
     @FocusState private var focused: Bool
 
     private let suggestions = [
-        "4–5 days in Raleigh in January",
+        "4–5 days in Austin in January",
         "What do flights to Iceland look like in March?",
         "First class to Italy for me and my girlfriend in May",
-        "A long weekend somewhere warm from SFO",
+        "A long weekend in Mexico City in February",
     ]
 
     var body: some View {
@@ -352,24 +352,29 @@ private struct BallparkCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(destination).font(.headline)
                 Spacer()
-                Text("\(picture.datesChecked) dates checked").font(.caption).foregroundStyle(Theme.tertiary)
+                Text(picture.datesChecked == 1 ? "1 date checked" : "\(picture.datesChecked) dates checked").font(.caption).foregroundStyle(Theme.tertiary)
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(p(picture.low)).font(.system(size: 28, weight: .semibold)).monospacedDigit()
-                Text("to \(p(picture.high))").font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                if picture.high > picture.low {
+                    Text("to \(p(picture.high))").font(.subheadline).foregroundStyle(Theme.secondary).monospacedDigit()
+                }
             }
-            GeometryReader { geo in
-                let span = max(1, picture.high - picture.low)
-                let x = geo.size.width * (picture.median - picture.low) / span
-                ZStack(alignment: .leading) {
-                    Capsule().fill(LinearGradient(colors: [Theme.priceDown, Theme.raised], startPoint: .leading, endPoint: .trailing))
-                        .frame(height: 6)
-                    Rectangle().fill(.white).frame(width: 2, height: 12).offset(x: x - 1)
+            // A range needs at least two different prices.
+            if picture.high > picture.low {
+                GeometryReader { geo in
+                    let span = max(1, picture.high - picture.low)
+                    let x = geo.size.width * (picture.median - picture.low) / span
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(LinearGradient(colors: [Theme.priceDown, Theme.raised], startPoint: .leading, endPoint: .trailing))
+                            .frame(height: 6)
+                        Rectangle().fill(.white).frame(width: 2, height: 12).offset(x: x - 1)
+                    }
+                    .frame(height: 12)
                 }
                 .frame(height: 12)
+                Text("Typical \(p(picture.median))").font(.caption).foregroundStyle(Theme.secondary)
             }
-            .frame(height: 12)
-            Text("Typical \(p(picture.median))").font(.caption).foregroundStyle(Theme.secondary)
 
             VStack(spacing: 0) {
                 row("Cheapest dates", picture.cheapestReturn.map { "\(picture.cheapestDeparture.shortString) – \($0.shortString)" } ?? picture.cheapestDeparture.shortString)

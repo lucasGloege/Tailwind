@@ -113,6 +113,22 @@ public enum Directory {
             .map(\.0)
     }
 
+    /// The airports a traveler would fly into to reach a spot on the map
+    /// (a town with no airport of its own), nearest first. Large airports
+    /// within `radiusKm` come first; if there are none, the nearest medium
+    /// airports with scheduled service.
+    public static func airportsNear(latitude: Double, longitude: Double, radiusKm: Double = 150, limit: Int = 2) -> [Airport] {
+        let spot = Airport(code: "", name: "", city: nil, country: nil, latitude: latitude, longitude: longitude, size: .small, scheduled: false)
+        let ranked = airports
+            .filter { $0.scheduled && $0.size != .small }
+            .compactMap { a in spot.distanceKm(to: a).map { (a, $0) } }
+            .filter { $0.1 <= radiusKm }
+            .sorted { $0.1 < $1.1 }
+        let large = ranked.filter { $0.0.size == .large }
+        let picks = large.isEmpty ? ranked : large
+        return Array(picks.prefix(limit).map(\.0))
+    }
+
     /// Large airports with scheduled service in a country (ISO 3166 alpha-2),
     /// best-known hubs first.
     public static func majorAirports(inCountry iso: String, limit: Int = 4) -> [Airport] {

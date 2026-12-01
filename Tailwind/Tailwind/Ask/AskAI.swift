@@ -30,7 +30,7 @@ struct TripPlan {
     @Guide(description: "What the traveler wants with this message")
     var intent: AskIntent
 
-    @Guide(description: "Where they want to go, in English: an airport code, a city, or a country. Empty if not said.")
+    @Guide(description: "Where they want to go, in English: an airport code, a city or a country, exactly as they named it. Add the state or country for a small town (\"Cary, North Carolina\"). Empty if they didn't name a place. Never pick a place for them.")
     var destination: String
 
     @Guide(description: "Where they fly from: an airport code or city. Empty means their home airport.")
@@ -45,16 +45,16 @@ struct TripPlan {
     @Guide(description: "A specific return date as YYYY-MM-DD if they gave one. Empty otherwise.")
     var returnDate: String
 
-    @Guide(description: "Shortest stay in nights. 0 if not said.", .range(0...60))
+    @Guide(description: "Shortest stay in nights. 0 if not said.", .range(0...30))
     var minNights: Int
 
-    @Guide(description: "Longest stay in nights. 0 if not said.", .range(0...60))
+    @Guide(description: "Longest stay in nights. 0 if not said.", .range(0...30))
     var maxNights: Int
 
     @Guide(description: "True only if they want a one-way flight")
     var oneWay: Bool
 
-    @Guide(description: "Number of adults, at least 1. 'Me and my girlfriend' is 2.", .range(1...9))
+    @Guide(description: "Number of adults traveling. 1 unless they mention other people coming along.", .range(1...9))
     var adults: Int
 
     @Guide(description: "Number of children aged 2 to 11", .range(0...8))
@@ -68,6 +68,12 @@ struct TripPlan {
 
     @Guide(description: "A date they must arrive by, YYYY-MM-DD. Empty if none.")
     var arriveBy: String
+
+    @Guide(description: "On the departure day, the hour (0-23) they must land by, e.g. 17 for 'arrive before 5 pm'. -1 if no limit.", .range(-1...23))
+    var arriveBeforeHour: Int
+
+    @Guide(description: "On the return day, the latest hour (0-23) the flight home can leave. 'The morning' is 12. -1 if no limit.", .range(-1...23))
+    var returnBeforeHour: Int
 
     @Guide(description: "True only if they insist on nonstop flights")
     var nonstopOnly: Bool
@@ -103,6 +109,8 @@ extension TripPlan {
         if cabin != .economy { lines.append("cabin: \(cabinClass.title)") }
         if departAfterHour >= 0 { lines.append("leave after hour: \(departAfterHour)") }
         if !arriveBy.isEmpty { lines.append("arrive by: \(arriveBy)") }
+        if arriveBeforeHour >= 0 { lines.append("land by hour: \(arriveBeforeHour)") }
+        if returnBeforeHour >= 0 { lines.append("fly home before hour: \(returnBeforeHour)") }
         if nonstopOnly { lines.append("nonstop only") }
         if useCalendar { lines.append("use calendar") }
         return lines.isEmpty ? "none yet" : lines.joined(separator: "; ")
@@ -154,10 +162,14 @@ enum AskAI {
         let instructions = """
         You turn a traveler's message into a flight search plan for the Tailwind app.
         Today is \(today). The traveler's home airports: \(homeAirports.isEmpty ? "unknown" : homeAirports.joined(separator: ", ")).
-        Turn relative dates into exact future dates in YYYY-MM-DD. A month with no year means its next occurrence. \
-        "In March" means earliest March 1 and latest March 31 of that year. \
+        Turn relative dates into exact future dates in YYYY-MM-DD. Every date is after today: \
+        a month or day with no year means the next time it comes, which may be next year. \
+        "In March" means earliest March 1 and latest March 31 of the next March. \
+        If they give the day they leave and the day they come back ("December 10 to 14", "out the 10th, back the 14th"), \
+        earliest and latest departure are both the first day and returnDate is the last day. \
         "A weekend" means leaving Friday or Saturday for 2 to 3 nights. "A long weekend" is 3 to 4 nights. "A week" is 6 to 8 nights. \
         "4 to 5 days" means 3 to 4 nights.
+        Leave dates empty if they don't mention when. Leave destination empty if they don't name a place.
         Keep everything from the current plan unless the new message changes it. A new destination starts a new plan.
         Use ballpark when they ask what prices look like, roughly how much something costs, or for a general range. \
         Use findFlights when they want actual flights or change something about the search. \
@@ -179,7 +191,8 @@ enum AskAI {
         guard isAvailable else { return nil }
         let instructions = """
         You are Ask Tailwind, a friendly helper inside a flight search app. \
-        Reply in one to three short sentences, casual and clear. \
+        Reply in one to three short sentences, casual and clear. Mention where to and when. \
+        Don't say "for 1 traveler". Don't give examples of other trips. \
         Use only the facts you are given. Never make up prices, times, airlines, dates, rules or advice that isn't in the facts. \
         Prices are totals for all travelers unless the facts say "each". No emoji, no lists.
         """
