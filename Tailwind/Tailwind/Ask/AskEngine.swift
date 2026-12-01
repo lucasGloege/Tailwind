@@ -436,14 +436,15 @@ enum PlaceResolver {
         guard !text.isEmpty else { return nil }
         if let place = fromDirectory(text) { return place }
 
-        // "JFK, New York, USA" or "Portland, Oregon": try the code, then
-        // the first part on its own.
+        // "ORD, Chicago", "Portland, Oregon" or "MEXICO CITY, MEXICO": the
+        // model likes to add a code, and sometimes a wrong one ("MKL, New
+        // Orleans"), so the place's name wins and the code is the fallback.
         let parts = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        if let code = text.split(whereSeparator: { !$0.isLetter }).map(String.init).first(where: { $0.count == 3 && $0 == $0.uppercased() }),
-           let place = fromDirectory(code) {
-            return place
+        let isCode = { (s: String) in s.count == 3 && s == s.uppercased() && s.allSatisfy(\.isLetter) }
+        for part in parts where parts.count > 1 && !isCode(part) {
+            if let place = fromDirectory(part) { return place }
         }
-        if parts.count > 1, let place = fromDirectory(parts[0]) { return place }
+        if let code = parts.first(where: isCode), let place = fromDirectory(code) { return place }
 
         // A town with no airport: find it on the map, then the airports
         // people fly into to get there.

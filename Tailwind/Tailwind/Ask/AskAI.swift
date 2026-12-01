@@ -30,7 +30,7 @@ struct TripPlan {
     @Guide(description: "What the traveler wants with this message")
     var intent: AskIntent
 
-    @Guide(description: "Where they want to go, in English: an airport code, a city or a country, exactly as they named it. Add the state or country for a small town (\"Cary, North Carolina\"). Empty if they didn't name a place. Never pick a place for them.")
+    @Guide(description: "Where they want to go, in English: an airport code, a city or a country, exactly as they named it, with no airport code they didn't say. Add the state or country for a small town (\"Cary, North Carolina\"). Empty if they didn't name a place. Never pick a place for them.")
     var destination: String
 
     @Guide(description: "Where they fly from: an airport code or city. Empty means their home airport.")
