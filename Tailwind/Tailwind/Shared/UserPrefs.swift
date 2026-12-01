@@ -40,16 +40,14 @@ struct UserSettings: Codable, Equatable {
     }
 }
 
-/// Notification switches. Everything is on except the Sunday digest.
+/// Notification switches, all on by default.
 struct AlertSettings: Codable, Equatable {
     var priceDrop = true
     var targetPrice = true
     var priceJump = true
     var nearby = true
-    var bookingNudge = true
     var countdown = true
     var checkIn = true
-    var digest = false
 
     init() {}
 
@@ -59,10 +57,8 @@ struct AlertSettings: Codable, Equatable {
         targetPrice = try c.decodeIfPresent(Bool.self, forKey: .targetPrice) ?? true
         priceJump = try c.decodeIfPresent(Bool.self, forKey: .priceJump) ?? true
         nearby = try c.decodeIfPresent(Bool.self, forKey: .nearby) ?? true
-        bookingNudge = try c.decodeIfPresent(Bool.self, forKey: .bookingNudge) ?? true
         countdown = try c.decodeIfPresent(Bool.self, forKey: .countdown) ?? true
         checkIn = try c.decodeIfPresent(Bool.self, forKey: .checkIn) ?? true
-        digest = try c.decodeIfPresent(Bool.self, forKey: .digest) ?? false
     }
 }
 

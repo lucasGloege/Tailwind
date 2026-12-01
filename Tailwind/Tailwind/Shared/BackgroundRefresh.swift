@@ -19,6 +19,5 @@ enum BackgroundRefresh {
         let library = LibraryStore.shared
         let alerts = await library.refreshPrices(limit: 4, checkNearby: true)
         Notifier.post(alerts)
-        Notifier.sendDigestIfDue(trips: library.upcoming)
     }
 }

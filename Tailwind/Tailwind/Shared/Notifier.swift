@@ -4,7 +4,7 @@ import Observation
 import UserNotifications
 
 /// Local notifications: price alerts found by the background refresh, and
-/// reminders scheduled ahead of time (countdown, check-in, booking nudge).
+/// reminders scheduled ahead of time (countdown, check-in).
 /// No server: everything is created on the phone.
 enum Notifier {
     /// Category the notification content extension draws a mini pass for.
@@ -125,13 +125,6 @@ enum Notifier {
                                  body: "Check-in usually opens 24 hours before departure. Grab a good seat.",
                                  at: leave.addingTimeInterval(-24 * 3600), trip: trip)
                     }
-                } else if on.bookingNudge {
-                    let day = Calendar.current.date(byAdding: .day, value: -21, to: leave.startOfDay) ?? leave
-                    let price = Format.price(trip.currentPrice, currency: trip.currency)
-                    schedule("\(reminderPrefix)\(id)-nudge",
-                             title: "Still going to \(place)?",
-                             body: "Your saved trip leaves in 3 weeks and isn't booked. It's \(price) right now.",
-                             at: at(day, hour: 18), trip: trip)
                 }
             }
         }
@@ -148,33 +141,6 @@ enum Notifier {
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
-    }
-
-    // MARK: Sunday digest
-
-    private static let lastDigestKey = "lastDigest"
-
-    /// Sends the weekly summary on Sunday from 9 AM, once a week.
-    static func sendDigestIfDue(trips: [SavedTrip]) {
-        guard alerts.digest else { return }
-        let cal = Calendar.current
-        let now = Date()
-        guard cal.component(.weekday, from: now) == 1, cal.component(.hour, from: now) >= 9 else { return }
-        if let last = UserDefaults.standard.object(forKey: lastDigestKey) as? Date,
-           now.timeIntervalSince(last) < 6 * 24 * 3600 { return }
-        let live = trips.filter { !$0.isBooked && !$0.unavailable }
-        guard !live.isEmpty else { return }
-        let down = live.filter { ($0.priceChange ?? 0) < 0 }.count
-        let up = live.filter { ($0.priceChange ?? 0) > 0 }.count
-        let content = UNMutableNotificationContent()
-        content.title = "Your board this week"
-        var parts = ["\(live.count) trip\(live.count == 1 ? "" : "s") watched"]
-        if down > 0 { parts.append("\(down) down") }
-        if up > 0 { parts.append("\(up) up") }
-        content.body = parts.joined(separator: " · ")
-        content.sound = .default
-        center.add(UNNotificationRequest(identifier: "digest-\(Int(now.timeIntervalSince1970))", content: content, trigger: nil))
-        UserDefaults.standard.set(now, forKey: lastDigestKey)
     }
 
     // MARK: Dates

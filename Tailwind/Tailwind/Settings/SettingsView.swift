@@ -97,10 +97,8 @@ struct SettingsView: View {
                     alertToggle("Target price reached", \.targetPrice)
                     alertToggle("Price jumps", \.priceJump)
                     alertToggle("Cheaper from nearby airports", \.nearby)
-                    alertToggle("Booking nudge, 3 weeks out", \.bookingNudge)
                     alertToggle("Trip countdown", \.countdown)
                     alertToggle("Check-in reminder", \.checkIn)
-                    alertToggle("Sunday digest", \.digest)
                 } header: {
                     Text("Notifications")
                 } footer: {

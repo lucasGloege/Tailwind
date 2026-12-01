@@ -18,6 +18,7 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Tab bar always visible (no more lag when going back)
 - Ask: "See it in Trips" after saving
 - Removed the custom night-chart globe in favor of Apple Maps
+- Fewer notifications: removed the Sunday digest and the 3-week booking nudge
 
 ## 2.0 — Ask Tailwind
 
