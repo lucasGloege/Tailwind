@@ -184,8 +184,7 @@ struct Chip: View {
                     .lineLimit(1)
             }
             .foregroundStyle(active ? Color.primary : Theme.secondary)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
+            .pill(height: 32, leadingIcon: systemImage == nil ? nil : 14)
             .background(active ? Theme.raised : .clear, in: Capsule())
             .overlay(Capsule().strokeBorder(active ? Theme.hairline : Theme.stroke, lineWidth: 1))
         }
@@ -429,5 +428,23 @@ extension View {
     /// Caps content at a readable width and centers it; no effect on regular iPhones.
     func readableWidth(_ width: CGFloat = Theme.readableWidth) -> some View {
         frame(maxWidth: width).frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Pills
+
+extension View {
+    /// Sizes a label for a capsule so it looks even, not just measures even.
+    /// A round end holds less than a square corner (r × (1 − π/4) less), so
+    /// text next to one gets that much more room. An icon at the leading
+    /// edge sits concentric with the round end instead: its padding matches
+    /// the gap above and below it.
+    func pill(height: CGFloat, padding: CGFloat = 12, leadingIcon iconSize: CGFloat? = nil) -> some View {
+        let roundEnd = height / 2 * (1 - .pi / 4)
+        let leading = iconSize.map { max(4, (height - $0) / 2) } ?? padding + roundEnd
+        return self
+            .padding(.leading, leading)
+            .padding(.trailing, padding + roundEnd)
+            .frame(height: height)
     }
 }

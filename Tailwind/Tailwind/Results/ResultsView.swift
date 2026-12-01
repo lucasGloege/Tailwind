@@ -537,9 +537,7 @@ private struct FavoriteAirlineTile: View {
                     .foregroundStyle(Theme.secondary)
             }
             .foregroundStyle(.primary)
-            .padding(.leading, 4)
-            .padding(.trailing, 12)
-            .frame(height: 32)
+            .pill(height: 32, leadingIcon: 24)
             .background(selected ? Theme.raised : Theme.card, in: Capsule())
             .overlay(Capsule().strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 1.5 : 1))
         }

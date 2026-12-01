@@ -21,8 +21,7 @@ struct HomeAirportsPicker: View {
                                     Text(code).font(.subheadline.weight(.semibold))
                                     Image(systemName: "xmark").font(.caption2.weight(.semibold)).foregroundStyle(Theme.secondary)
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
+                                .pill(height: 34)
                                 .foregroundStyle(.primary)
                                 .background(Theme.raised, in: Capsule())
                                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))

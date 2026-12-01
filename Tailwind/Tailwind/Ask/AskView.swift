@@ -154,8 +154,7 @@ struct AskView: View {
                     ForEach(chips, id: \.self) { chip in
                         Text(chip)
                             .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .frame(height: 26)
+                            .pill(height: 26, padding: 10)
                             .background(Theme.card, in: Capsule())
                             .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
                     }
@@ -294,10 +293,15 @@ private struct TripOptionCard: View {
                 }
                 Spacer()
                 Button(action: save) {
-                    Label(isSaved ? "Saved" : "Save", systemImage: isSaved ? "star.fill" : "star")
+                    HStack(spacing: 6) {
+                        Image(systemName: isSaved ? "star.fill" : "star")
+                            .frame(width: 18, height: 18)
+                            .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
+                            .symbolEffect(.bounce, value: isSaved)
+                        Text(isSaved ? "Saved" : "Save")
+                    }
                         .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(height: 34)
+                        .pill(height: 34, padding: 14, leadingIcon: 18)
                         .background(isSaved ? Theme.raised : Theme.accent, in: Capsule())
                         .foregroundStyle(isSaved ? Theme.accent : Theme.background)
                 }

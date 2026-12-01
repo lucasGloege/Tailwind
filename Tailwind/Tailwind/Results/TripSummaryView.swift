@@ -256,7 +256,9 @@ struct TripSummaryView: View {
             }
         }
         .tint(isSaved ? Theme.accent : .primary)
-        .contentTransition(.symbolEffect(.replace))
+        // Star swaps with a soft blur and pulses once when you save.
+        .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
+        .symbolEffect(.bounce, value: isSaved)
         .sensoryFeedback(.success, trigger: isSaved)
     }
 
