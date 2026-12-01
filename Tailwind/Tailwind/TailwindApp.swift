@@ -50,18 +50,43 @@ struct RootView: View {
     @State private var prefs = UserPrefs.shared
     @State private var library = LibraryStore.shared
     @State private var deepLink = DeepLink.shared
+    /// The maps behind Search and Trips.
+    @State private var searchStage = MapStage(mode: .search)
+    @State private var tripsStage = MapStage(mode: .trips)
     @Namespace private var zoom
+
+    /// Tapping the tab you're already on takes you back to its first screen.
+    private var tabSelection: Binding<AppTab> {
+        Binding(get: { tab }, set: { new in
+            if new == tab {
+                withAnimation(Theme.spring) {
+                    switch new {
+                    case .search: searchPath = []
+                    case .saved: savedPath = []
+                    case .ask: askPath = []
+                    case .settings: break
+                    }
+                }
+            }
+            tab = new
+        })
+    }
 
     private var showOnboarding: Binding<Bool> {
         Binding(get: { !prefs.settings.hasOnboarded }, set: { _ in })
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: tabSelection) {
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) {
-                NavigationStack(path: $searchPath) {
-                    SearchView(model: search, path: $searchPath)
-                        .navigationDestination(for: Route.self, destination: destination)
+                MapScreen(stage: searchStage) {
+                    NavigationStack(path: $searchPath) {
+                        SearchView(model: search, path: $searchPath)
+                            .navigationDestination(for: Route.self) { route in
+                                destination(route)
+                                    .toolbar { if searchPath.count > 1 { closeButton { searchPath = [] } } }
+                            }
+                    }
                 }
             }
             if prefs.settings.askEnabled {
@@ -73,9 +98,14 @@ struct RootView: View {
                 }
             }
             Tab("Trips", systemImage: "suitcase", value: AppTab.saved) {
-                NavigationStack(path: $savedPath) {
-                    SavedView(path: $savedPath)
-                        .navigationDestination(for: Route.self, destination: destination)
+                MapScreen(stage: tripsStage) {
+                    NavigationStack(path: $savedPath) {
+                        SavedView(path: $savedPath)
+                            .navigationDestination(for: Route.self) { route in
+                                destination(route)
+                                    .toolbar { if savedPath.count > 1 { closeButton { savedPath = [] } } }
+                            }
+                    }
                 }
             }
             .badge(library.unseenAlerts)
@@ -106,6 +136,16 @@ struct RootView: View {
             .tint(Theme.accent)
             .preferredColorScheme(.dark)
             .interactiveDismissDisabled()
+        }
+    }
+
+    /// ✕ back to the first screen of the tab, from anywhere in its stack.
+    private func closeButton(_ action: @escaping () -> Void) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Back to start", systemImage: "xmark") {
+                withAnimation(Theme.spring) { action() }
+            }
+            .labelStyle(.iconOnly)
         }
     }
 

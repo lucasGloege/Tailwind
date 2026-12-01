@@ -2,6 +2,7 @@ import FlightKit
 import SwiftUI
 
 struct SavedView: View {
+    @Environment(\.mapStage) private var stage
     @Environment(LibraryStore.self) private var library
     @Binding var path: [Route]
 
@@ -64,6 +65,11 @@ struct SavedView: View {
         .refreshable { await library.refreshPrices() }
         .animation(Theme.spring, value: library.trips)
         .navigationTitle("Trips")
+        .onAppear {
+            stage?.show(nil)
+            stage?.allTrips = library.trips
+        }
+        .onChange(of: library.trips) { stage?.allTrips = library.trips }
         .toolbar {
             if library.upcoming.count + library.past.count >= 2 {
                 ToolbarItem(placement: .topBarTrailing) {

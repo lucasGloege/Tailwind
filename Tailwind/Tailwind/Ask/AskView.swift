@@ -182,8 +182,13 @@ struct AskView: View {
                     LiveryChip(codes: [out.primaryAirlineCode ?? out.legs.first?.airlineCode ?? ""], size: 28)
                     Text("\(out.origin ?? "") → \(out.destination ?? "")").font(.subheadline.weight(.medium))
                     Spacer()
-                    Button("Open") { path.append(.summary(option.query, option.flights)) }
-                        .font(.subheadline.weight(.medium))
+                    Button("See it in Trips") {
+                        let key = SavedTrip.key(option.flights)
+                        if let id = LibraryStore.shared.trips.first(where: { $0.key == key })?.id {
+                            DeepLink.shared.tripID = id
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
                 }
                 .padding(10)
                 .card(radius: 12)

@@ -9,6 +9,7 @@ struct SearchView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(UserPrefs.self) private var prefs
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.mapStage) private var stage
 
     /// Two columns on wide screens (iPhone Duo open).
     private var isWide: Bool { hSize == .regular }
@@ -53,6 +54,12 @@ struct SearchView: View {
         .screenBackground()
         .toolbarVisibility(.hidden, for: .navigationBar)
         .onChange(of: model.departDate) { model.departDateChanged() }
+        .onAppear {
+            stage?.show(nil)
+            stage?.setTicket(origin: model.origin, destination: model.destination)
+        }
+        .onChange(of: model.origin?.code) { stage?.setTicket(origin: model.origin, destination: model.destination) }
+        .onChange(of: model.destination?.code) { stage?.setTicket(origin: model.origin, destination: model.destination) }
         .sheet(item: $picking) { field in
             AirportPicker(title: field == .origin ? "Flying from" : "Flying to") { airport in
                 withAnimation(Theme.spring) {

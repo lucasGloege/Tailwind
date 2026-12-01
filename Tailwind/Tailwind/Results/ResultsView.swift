@@ -44,9 +44,16 @@ struct ResultsView: View {
 
     private var isReturnLeg: Bool { outbound != nil }
 
+    @Environment(\.mapStage) private var stage
+
     var body: some View {
         screen
             .environment(\.travelerCount, query.passengers.total)
+            .onAppear {
+                // On the map: the plain route for outbound options, or the
+                // chosen outbound (with its stops) while picking a return.
+                if !embedded { stage?.show(outbound.map { [$0] }) }
+            }
     }
 
     @ViewBuilder
