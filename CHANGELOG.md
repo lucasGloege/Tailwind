@@ -3,12 +3,14 @@
 Tailwind is a personal iOS app for finding the cheapest flights on Google
 Flights, built in SwiftUI with no server. TestFlight only.
 
-## 2.5 — Map-first (in progress)
+## 2.5 — Map-first (build 4, Nov 30 2026)
 
 - The whole Search flow sits on a full-screen Apple Maps map with a draggable
   panel (low, medium, full), Flighty-style
 - Picking an origin zooms to it and drops a dot; picking a destination zooms
   out, draws the route with a plane flying along it, and pops the end dot
+- Long routes are framed on the globe; the route stays centered above the
+  panel as it moves
 - Choosing a flight with a stop redraws the route through the layover
 - Map / Satellite toggle, remembered
 - Trips shows every saved route on the map; tap one to zoom to it
