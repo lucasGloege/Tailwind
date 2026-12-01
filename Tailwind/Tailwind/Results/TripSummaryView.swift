@@ -26,92 +26,62 @@ struct TripSummaryView: View {
     @State private var showTargetEditor = false
     @State private var targetText = ""
 
-    private var route: ChartRoute { ChartRoute(flights: flights) }
-    private var routeColor: Color {
-        let code = flights.first?.primaryAirlineCode ?? flights.first?.legs.first?.airlineCode ?? ""
-        return Livery.routeColor(for: code)
-    }
+    /// The map behind this screen, when there is one (Search and Trips).
+    @Environment(\.mapStage) private var stage
 
     var body: some View {
-        if embedded {
-            ScrollView {
-                VStack(spacing: 12) {
-                    ChartMap(route: route, color: routeColor)
-                        .frame(height: 260)
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    details
-                    HStack(spacing: 8) {
-                        saveButton
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                        bookButton
-                    }
-                    .padding(.top, 4)
-                }
+        ScrollView {
+            content
                 .padding(.bottom, 24)
-            }
-            .scrollIndicators(.hidden)
-        } else {
-            GeometryReader { geo in
-                let mapHeight = min(520, geo.size.height * 0.56)
-                ZStack(alignment: .top) {
-                    ChartMap(route: route, color: routeColor, bottomInset: 80, topInset: geo.safeAreaInsets.top)
-                        .frame(height: mapHeight + geo.safeAreaInsets.top)
-                        .ignoresSafeArea(edges: .top)
-
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            Color.clear
-                                .frame(height: mapHeight - 92)
-                                .allowsHitTesting(false)
-                            sheet
-                        }
-                    }
-                    .scrollIndicators(.hidden)
+        }
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .safeAreaInset(edge: .bottom) {
+            if embedded {
+                HStack(spacing: 8) {
+                    saveButton
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                    bookButton
                 }
-            }
-            .background(Color(hex: 0x050507))
-            .safeAreaInset(edge: .bottom) {
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.vertical, 8)
+                .background(Theme.background)
+            } else {
                 bookButton
                     .padding(.horizontal, Theme.screenPadding)
                     .readableWidth()
-                    .padding(.top, 12)
-                    .padding(.bottom, 4)
-                    .background {
-                        LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .center)
-                            .ignoresSafeArea()
-                    }
-            }
-            .navigationTitle("")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { saveButton }
-            }
-            .alert("Target price", isPresented: $showTargetEditor) {
-                TextField("Price", text: $targetText)
-                    .keyboardType(.numberPad)
-                Button("Set") {
-                    if let trip = savedTrip, let value = Double(targetText.filter(\.isNumber)) {
-                        library.setTarget(trip.id, value)
-                        Task { await Notifier.requestPermissionIfNeeded() }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("We'll let you know when the trip costs this much or less.")
+                    .padding(.top, 8)
+                    .padding(.bottom, 8)
+                    .background(Theme.background)
             }
         }
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embedded {
+                ToolbarItem(placement: .topBarTrailing) { saveButton }
+            }
+        }
+        .alert("Target price", isPresented: $showTargetEditor) {
+            TextField("Price", text: $targetText)
+                .keyboardType(.numberPad)
+            Button("Set") {
+                if let trip = savedTrip, let value = Double(targetText.filter(\.isNumber)) {
+                    library.setTarget(trip.id, value)
+                    Task { await Notifier.requestPermissionIfNeeded() }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("We'll let you know when the trip costs this much or less.")
+        }
+        .onAppear { stage?.show(flights) }
     }
 
-    /// The sheet that scrolls up over the map.
-    private var sheet: some View {
+    /// Title, pass, Trip Tip, controls and facts. The map lives behind the panel.
+    private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Capsule().fill(Theme.raised).frame(width: 36, height: 5)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 10)
-
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
                     .font(.title3.weight(.semibold))
@@ -122,24 +92,15 @@ struct TripSummaryView: View {
                     Text(countdown).font(.footnote).foregroundStyle(Theme.secondary)
                 }
             }
+            .padding(.top, 4)
 
             details
             if let trip = savedTrip { tripControls(trip) }
             goodToKnow
         }
         .padding(.horizontal, Theme.screenPadding)
-        .padding(.bottom, 32)
         .readableWidth()
         .frame(maxWidth: .infinity)
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
-                .fill(Theme.background)
-                .overlay(alignment: .top) {
-                    UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
-                        .stroke(Theme.hairline, lineWidth: 1)
-                }
-                .padding(.bottom, -1000)
-        }
     }
 
     private var title: String {
