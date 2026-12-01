@@ -20,6 +20,7 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Removed the custom night-chart globe in favor of Apple Maps
 - Fewer notifications: removed the Sunday digest and the 3-week booking nudge
 - Removed the Compare screen for saved trips
+- Results sort by Cheapest or Best (Fastest removed; every row still shows flight time)
 
 ## 2.0 — Ask Tailwind
 

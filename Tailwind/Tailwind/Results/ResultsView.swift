@@ -39,7 +39,7 @@ struct ResultsView: View {
     }
 
     enum SortMode: Hashable {
-        case cheapest, best, fastest
+        case cheapest, best
     }
 
     private var isReturnLeg: Bool { outbound != nil }
@@ -109,8 +109,7 @@ struct ResultsView: View {
                 }
                 UnderlineTabs(
                     options: [(value: SortMode.cheapest, title: "Cheapest"),
-                              (value: SortMode.best, title: "Best"),
-                              (value: SortMode.fastest, title: "Fastest")],
+                              (value: SortMode.best, title: "Best")],
                     selection: $sort,
                     note: flightCountNote
                 )
@@ -204,7 +203,7 @@ struct ResultsView: View {
         } ?? allRanked
         let cheapestID = results.cheapestFirst.first?.id
         let strip = favoriteStrip(allRanked)
-        let showsYours = sort != .fastest && airlineFilter == nil
+        let showsYours = airlineFilter == nil
         let yours = showsYours ? flights.filter(\.isBoosted) : []
         let rest = showsYours ? flights.filter { !$0.isBoosted } : flights
 
@@ -284,9 +283,6 @@ struct ResultsView: View {
             return flights.rankedCheapest(with: preference)
         case .best:
             return flights.rankedBest(with: preference)
-        case .fastest:
-            return flights.rankedCheapest(with: preference)
-                .sorted { $0.flight.durationMinutes < $1.flight.durationMinutes }
         }
     }
 
@@ -311,7 +307,6 @@ struct ResultsView: View {
         let order = switch sort {
         case .cheapest: "Cheapest first"
         case .best: "Google's best first"
-        case .fastest: "Shortest first"
         }
         return query.tripType == .roundTrip ? "\(order) · round-trip prices" : order
     }
