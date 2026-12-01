@@ -1,0 +1,167 @@
+import SwiftUI
+
+/// How tall the panel over the map is.
+enum PanelDetent: CaseIterable {
+    /// Mostly map: just the top of the panel.
+    case low
+    case medium
+    /// Nearly full screen.
+    case high
+}
+
+/// A full-screen map with a draggable panel on top (Flighty-style). On wide
+/// screens (iPhone Duo open) the panel becomes a column on the left.
+struct MapScreen<Panel: View>: View {
+    let stage: MapStage
+    @ViewBuilder var panel: () -> Panel
+
+    @Environment(UserPrefs.self) private var prefs
+    @Environment(\.horizontalSizeClass) private var hSize
+    @State private var detent: PanelDetent = .medium
+    @GestureState private var drag: CGFloat = 0
+
+    private let handleHeight: CGFloat = 22
+    private let columnWidth: CGFloat = 420
+
+    var body: some View {
+        GeometryReader { geo in
+            if hSize == .regular {
+                wide(geo)
+            } else {
+                compact(geo)
+            }
+        }
+        .environment(\.mapStage, stage)
+    }
+
+    // MARK: Phone
+
+    private func height(_ d: PanelDetent, in geo: GeometryProxy) -> CGFloat {
+        let full = geo.size.height
+        switch d {
+        case .low: return 132
+        case .medium: return max(320, full * 0.5)
+        case .high: return full - 12
+        }
+    }
+
+    private func compact(_ geo: GeometryProxy) -> some View {
+        let base = height(detent, in: geo)
+        let current = min(height(.high, in: geo), max(height(.low, in: geo) - 40, base - drag))
+        // Map content (framing, Apple Maps logo) stays clear of the panel:
+        // the map fills the screen, and the panel's height is added to its
+        // safe area so routes are framed in the part you can actually see.
+        let shift = min(base, height(.medium, in: geo)) + geo.safeAreaInsets.bottom
+        return ZStack(alignment: .bottom) {
+            Color.clear
+                .overlay {
+                    FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
+                        .safeAreaPadding(.top, geo.safeAreaInsets.top)
+                        .safeAreaPadding(.bottom, shift)
+                }
+                .ignoresSafeArea()
+
+            styleToggle
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.trailing, 16)
+                .padding(.top, 8)
+                .opacity(detent == .high ? 0 : 1)
+
+            VStack(spacing: 0) {
+                handle
+                    .gesture(dragGesture(geo))
+                panel()
+                    .environment(\.horizontalSizeClass, .compact)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .frame(height: current, alignment: .top)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+            .background {
+                // Runs down behind the tab bar to the bottom of the screen.
+                UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                    .fill(Theme.background)
+                    .shadow(color: .black.opacity(0.45), radius: 18, y: -2)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: detent)
+        }
+        .sensoryFeedback(.selection, trigger: detent)
+    }
+
+    private var handle: some View {
+        Capsule()
+            .fill(Theme.raised)
+            .frame(width: 38, height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: handleHeight)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation { detent = detent == .high ? .medium : .high }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Panel")
+            .accessibilityHint("Swipe up or down to resize")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: detent = detent == .low ? .medium : .high
+                case .decrement: detent = detent == .high ? .medium : .low
+                @unknown default: break
+                }
+            }
+    }
+
+    private func dragGesture(_ geo: GeometryProxy) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .updating($drag) { value, state, _ in state = value.translation.height }
+            .onEnded { value in
+                // Snap to the nearest height, nudged by how fast it was flicked.
+                let projected = height(detent, in: geo) - value.predictedEndTranslation.height
+                detent = PanelDetent.allCases.min { abs(height($0, in: geo) - projected) < abs(height($1, in: geo) - projected) } ?? .medium
+            }
+    }
+
+    // MARK: Wide (iPhone Duo open)
+
+    private func wide(_ geo: GeometryProxy) -> some View {
+        ZStack(alignment: .leading) {
+            Color.clear
+                .overlay {
+                    FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
+                        .safeAreaPadding(.leading, columnWidth + 24 + geo.safeAreaInsets.leading)
+                        .safeAreaPadding(.vertical, 12)
+                }
+                .ignoresSafeArea()
+
+            styleToggle
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(16)
+
+            panel()
+                .environment(\.horizontalSizeClass, .compact)
+                .frame(width: columnWidth)
+                .frame(maxHeight: .infinity)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .shadow(color: .black.opacity(0.4), radius: 16)
+                .padding(12)
+        }
+    }
+
+    // MARK: Map / Satellite
+
+    private var styleToggle: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.3)) { prefs.settings.mapSatellite.toggle() }
+        } label: {
+            Image(systemName: prefs.settings.mapSatellite ? "map.fill" : "globe.americas.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular, in: Circle())
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(PressableStyle(scale: 0.92))
+        .accessibilityLabel(prefs.settings.mapSatellite ? "Show map" : "Show satellite")
+        .sensoryFeedback(.selection, trigger: prefs.settings.mapSatellite)
+    }
+}
