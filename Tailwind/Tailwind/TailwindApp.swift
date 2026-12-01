@@ -33,8 +33,6 @@ enum Route: Hashable {
     case returns(FlightQuery, Flight)
     /// The picked itinerary, ready to book.
     case summary(FlightQuery, [Flight])
-    /// Saved trips side by side.
-    case compare([SavedTrip])
 }
 
 enum AppTab: Hashable {
@@ -159,8 +157,6 @@ struct RootView: View {
         case let .summary(query, flights):
             TripSummaryView(query: query, flights: flights)
                 .zoomDestination(id: flights.last?.id ?? "")
-        case let .compare(trips):
-            CompareView(trips: trips)
         }
     }
 

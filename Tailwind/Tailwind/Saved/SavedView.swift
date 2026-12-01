@@ -6,8 +6,6 @@ struct SavedView: View {
     @Environment(LibraryStore.self) private var library
     @Binding var path: [Route]
 
-    @State private var selecting = false
-    @State private var selection: [UUID] = []
 
     private let columns = Theme.tileColumns
 
@@ -70,33 +68,6 @@ struct SavedView: View {
             stage?.allTrips = library.trips
         }
         .onChange(of: library.trips) { stage?.allTrips = library.trips }
-        .toolbar {
-            if library.upcoming.count + library.past.count >= 2 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(selecting ? "Cancel" : "Compare") {
-                        withAnimation(Theme.spring) {
-                            selecting.toggle()
-                            selection = []
-                        }
-                    }
-                }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if selecting {
-                Button {
-                    let trips = selection.compactMap { id in library.trips.first { $0.id == id } }
-                    path.append(.compare(trips))
-                } label: {
-                    Text(selection.count < 2 ? "Pick 2 or 3 trips" : "Compare \(selection.count) trips")
-                        .contentTransition(.numericText())
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(selection.count < 2)
-                .padding()
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
     }
 
     private func grid(_ trips: [SavedTrip]) -> some View {
@@ -105,7 +76,7 @@ struct SavedView: View {
                 Button {
                     tap(trip)
                 } label: {
-                    SavedTripTile(trip: trip, selecting: selecting, selected: selection.contains(trip.id))
+                    SavedTripTile(trip: trip)
                         .shimmer(recentlyDropped(trip))
                 }
                 .buttonStyle(PressableStyle())
@@ -182,10 +153,6 @@ struct SavedView: View {
                             .monospacedDigit()
                             .foregroundStyle(Theme.secondary)
                             .frame(minWidth: 52, alignment: .trailing)
-                        if selecting {
-                            Image(systemName: selection.contains(trip.id) ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(selection.contains(trip.id) ? Theme.accent : Theme.tertiary)
-                        }
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 44)
@@ -209,17 +176,7 @@ struct SavedView: View {
     }
 
     private func tap(_ trip: SavedTrip) {
-        guard selecting else {
-            path.append(.summary(trip.query, trip.flights))
-            return
-        }
-        withAnimation(Theme.snappy) {
-            if let i = selection.firstIndex(of: trip.id) {
-                selection.remove(at: i)
-            } else if selection.count < 3 {
-                selection.append(trip.id)
-            }
-        }
+        path.append(.summary(trip.query, trip.flights))
     }
 
     private var lastCheckedText: String {

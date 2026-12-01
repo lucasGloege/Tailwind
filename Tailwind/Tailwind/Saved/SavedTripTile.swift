@@ -4,8 +4,6 @@ import SwiftUI
 /// A saved trip: the main airline's livery on top, the price underneath.
 struct SavedTripTile: View {
     let trip: SavedTrip
-    var selecting = false
-    var selected = false
 
     private var airline: String { trip.mainAirline ?? "" }
     private var fg: Color { Livery.foreground(for: airline) }
@@ -28,15 +26,6 @@ struct SavedTripTile: View {
                 .foregroundStyle(fg)
                 .padding(12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-
-                if selecting {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.title2)
-                        .foregroundStyle(.white, selected ? Theme.accent : .black.opacity(0.35))
-                        .contentTransition(.symbolEffect(.replace))
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .topTrailing)
-                }
             }
             .frame(height: 96)
             .clipped()
@@ -65,7 +54,7 @@ struct SavedTripTile: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous)
-                .strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1)
+                .strokeBorder(Theme.hairline, lineWidth: 1)
         }
         .opacity(trip.isPast ? 0.6 : 1)
     }
