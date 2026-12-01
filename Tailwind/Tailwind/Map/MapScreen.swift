@@ -48,23 +48,26 @@ struct MapScreen<Panel: View>: View {
     private func compact(_ geo: GeometryProxy) -> some View {
         let base = height(detent, in: geo)
         let current = min(height(.high, in: geo), max(height(.low, in: geo) - 40, base - drag))
-        // The map ends just under the panel's top edge, so its middle is the
-        // middle of the part you can see. Both framings follow the panel:
-        // the fitted rect (short routes) and the globe camera (long routes),
-        // which MapKit centers in the map's frame and not its safe area.
-        // It tracks the panel while dragging too, so nothing opens up between them.
-        let shift = min(current, height(.medium, in: geo)) + geo.safeAreaInsets.bottom
-        let under: CGFloat = 40   // runs behind the panel's rounded corners
+        // The map is taller than the screen by the panel's height and slid
+        // up by the same amount, so its middle is the middle of the part you
+        // can see. That centers the globe camera (long routes), which MapKit
+        // places in the map's frame and not its safe area. The safe area
+        // trims the frame to the visible part for fitted rects (short
+        // routes) and keeps the Apple Maps logo above the panel.
+        // It follows the panel's resting height, not the live drag: resizing
+        // the map on every frame made it jitter. Its bottom edge always
+        // reaches the screen's, so nothing opens up while you drag.
+        let shift = min(base, height(.medium, in: geo)) + geo.safeAreaInsets.bottom
         let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-        let mapHeight = max(200, screen - shift + under)
         return ZStack(alignment: .bottom) {
             Color.clear
                 .overlay(alignment: .top) {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
-                        .safeAreaPadding(.top, geo.safeAreaInsets.top)
-                        .safeAreaPadding(.bottom, under)
-                        .frame(height: mapHeight)
-                        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: mapHeight)
+                        .safeAreaPadding(.top, shift + geo.safeAreaInsets.top)
+                        .safeAreaPadding(.bottom, shift)
+                        .frame(height: screen + shift)
+                        .offset(y: -shift)
+                        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: shift)
                 }
                 .ignoresSafeArea()
 
