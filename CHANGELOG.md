@@ -1,0 +1,54 @@
+# Changelog
+
+Tailwind is a personal iOS app for finding the cheapest flights on Google
+Flights, built in SwiftUI with no server. TestFlight only.
+
+## 2.5 — Map-first (in progress)
+
+- The whole Search flow sits on a full-screen Apple Maps map with a draggable
+  panel (low, medium, full), Flighty-style
+- Picking an origin zooms to it and drops a dot; picking a destination zooms
+  out, draws the route with a plane flying along it, and pops the end dot
+- Choosing a flight with a stop redraws the route through the layover
+- Map / Satellite toggle, remembered
+- Trips shows every saved route on the map; tap one to zoom to it
+- One-tap ✕ back to search; tapping the Search tab again does the same
+- Tab bar always visible (no more lag when going back)
+- Ask: "See it in Trips" after saving
+- Removed the custom night-chart globe in favor of Apple Maps
+
+## 2.0 — Ask Tailwind
+
+- **Ask tab:** plan trips by just saying them; real flights from real
+  searches, ballpark price pictures, countries, cabins, travelers, long
+  weekends, "check my calendar"; save by tapping or saying yes
+- Runs on Apple Intelligence on the phone (Foundation Models)
+- Cabin class and travelers in Search; totals plus per-person prices
+- Layover check (tight / comfortable / long, airport changes, self-transfers)
+- Trip Tip under the boarding pass
+- "May be basic economy" hint
+- Trips tab (Booked / Watching / Past) replaces Saved; badge for unseen
+  price alerts
+- Onboarding step for Ask Tailwind
+
+## 1.5 — Livery
+
+- Redesign: airline liveries as color, paper boarding pass, split-flap codes,
+  dense editorial lists
+- Trip screen with a dark route map and the pass in a sheet; tear-to-book
+- Booked trips and target prices
+- Notifications: price drops, jumps, target hit, cheaper nearby, booking
+  nudge, countdown, check-in, Sunday digest; background price checks
+- Home and lock screen widget with airline logos; rich notifications
+- Nine app icons; optional sound effects
+
+## 1.0 — First TestFlight
+
+- FlightKit: a Swift port of the fli library (Google Flights page decoding,
+  search URLs, booking links) with tests
+- Search with time windows, nearby airports, one-way and round trip
+- Results: cheapest and best, favorite airlines boosted within a price
+  tolerance, separate-ticket warnings
+- Onboarding: home airports, favorite airlines, tolerance
+- Saved trips with price refresh, compare, recent searches
+- Dark design pass, iPhone Duo layouts
