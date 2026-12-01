@@ -220,7 +220,9 @@ struct SearchView: View {
                 Text(label)
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
-                    .frame(width: 32, alignment: .leading)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minWidth: 32, alignment: .leading)
                 SplitFlapText(text: airport?.code ?? "···", size: 30, style: .ticket)
                     .opacity(airport == nil ? 0.5 : 1)
                 VStack(alignment: .leading, spacing: 2) {

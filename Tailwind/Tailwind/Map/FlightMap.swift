@@ -180,7 +180,9 @@ private struct MapScene {
         // At least ~400 km across, so short hops aren't zoomed in too far.
         let minimum = MKMapPointsPerMeterAtLatitude(first.lat) * 400_000
         var rect = MKMapRect(x: minX, y: minY, width: max(maxX - minX, minimum), height: max(maxY - minY, minimum))
-        rect = rect.insetBy(dx: -rect.width * 0.18, dy: -rect.height * 0.3)
+        // Generous room around the route: the end dots, their code labels,
+        // the map button and the Apple Maps logo all need space.
+        rect = rect.insetBy(dx: -rect.width * 0.45, dy: -rect.height * 0.6)
         return .rect(rect)
     }
 }
