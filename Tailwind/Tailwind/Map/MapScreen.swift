@@ -21,7 +21,6 @@ struct MapScreen<Panel: View>: View {
     @GestureState private var drag: CGFloat = 0
 
     private let handleHeight: CGFloat = 22
-    private let columnWidth: CGFloat = 420
 
     var body: some View {
         GeometryReader { geo in
@@ -133,12 +132,22 @@ struct MapScreen<Panel: View>: View {
     // MARK: Wide (iPhone Duo open)
 
     private func wide(_ geo: GeometryProxy) -> some View {
-        ZStack(alignment: .leading) {
+        // The map starts just behind the column's right edge (instead of
+        // filling the screen with a padded safe area) so the globe camera,
+        // which MapKit centers in the map's frame, lands in the open space.
+        let fullWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+        let column = columnWidth(geo)
+        let mapStart = geo.safeAreaInsets.leading + 12 + column - 40
+        return ZStack(alignment: .leading) {
+            Theme.background.ignoresSafeArea()
+
             Color.clear
-                .overlay {
+                .overlay(alignment: .trailing) {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
-                        .safeAreaPadding(.leading, columnWidth + 24 + geo.safeAreaInsets.leading)
+                        .safeAreaPadding(.leading, 52)
+                        .safeAreaPadding(.trailing, geo.safeAreaInsets.trailing)
                         .safeAreaPadding(.vertical, 12)
+                        .frame(width: max(240, fullWidth - mapStart))
                 }
                 .ignoresSafeArea()
 
@@ -148,13 +157,22 @@ struct MapScreen<Panel: View>: View {
 
             panel()
                 .environment(\.horizontalSizeClass, .compact)
-                .frame(width: columnWidth)
+                // The sideways tab bar adds a trailing safe area that was
+                // squeezing the column's content into its left two thirds.
+                .ignoresSafeArea(.container, edges: .horizontal)
+                .frame(width: column)
                 .frame(maxHeight: .infinity)
                 .background(Theme.background, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .shadow(color: .black.opacity(0.4), radius: 16)
                 .padding(12)
         }
+    }
+
+    /// About 40% of the open screen: room for full city names on the ticket
+    /// without crowding the map.
+    private func columnWidth(_ geo: GeometryProxy) -> CGFloat {
+        min(520, max(400, geo.size.width * 0.4))
     }
 
     // MARK: Map / Satellite
