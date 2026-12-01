@@ -160,17 +160,28 @@ private struct MapScene {
         return scene
     }
 
-    /// Frames a set of points, centered on their great-circle middle so
-    /// routes over the date line stay whole.
+    /// Frames a whole route (or several) with room around it. MapKit fits
+    /// the rect to the visible area above the panel, so a long east–west
+    /// route still fits a narrow portrait screen. Points are unwrapped
+    /// across the date line so Pacific routes stay in one piece.
     static func fit(_ points: [GeoPoint]) -> MapCameraPosition {
         guard let first = points.first else { return .automatic }
-        // Average of unit vectors = a sensible middle on the globe.
-        let sum = points.reduce(SIMD3<Double>(0, 0, 0)) { $0 + $1.unit }
-        let center = (sum * sum).sum() > 1e-9 ? GeoPoint(unit: sum) : first
-        let spread = points.map { center.angle(to: $0) }.max() ?? 0
-        let meters = spread * 6_371_000
-        let distance = min(28_000_000, max(250_000, meters * 3.2))
-        return .camera(MapCamera(centerCoordinate: center.coordinate, distance: distance))
+        let world = MKMapSize.world.width
+        let x0 = MKMapPoint(first.coordinate).x
+        var minX = Double.infinity, maxX = -Double.infinity
+        var minY = Double.infinity, maxY = -Double.infinity
+        for point in points {
+            let mp = MKMapPoint(point.coordinate)
+            var x = mp.x
+            if x - x0 > world / 2 { x -= world } else if x0 - x > world / 2 { x += world }
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, mp.y); maxY = max(maxY, mp.y)
+        }
+        // At least ~400 km across, so short hops aren't zoomed in too far.
+        let minimum = MKMapPointsPerMeterAtLatitude(first.lat) * 400_000
+        var rect = MKMapRect(x: minX, y: minY, width: max(maxX - minX, minimum), height: max(maxY - minY, minimum))
+        rect = rect.insetBy(dx: -rect.width * 0.18, dy: -rect.height * 0.3)
+        return .rect(rect)
     }
 }
 
