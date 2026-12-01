@@ -3,6 +3,20 @@
 Tailwind is a personal iOS app for finding the cheapest flights on Google
 Flights, built in SwiftUI with no server. TestFlight only.
 
+## Next build (unreleased)
+
+- Search opens calm: just "Where to?", where you fly from, and a few recent
+  routes. Dates appear after a destination, Search after the dates
+- Your home airports are searched together (SFO + SJC), and any city with
+  several airports can be searched as one ("All airports" in the picker)
+- Travelers, cabin and trip type fold into one line under the ticket
+- Pills are spaced to look even; the save star pulses; icons crossfade;
+  the panel rubber-bands at its ends
+- Duo layout fixed, the map no longer jitters while dragging the panel
+- Removed the Sunday digest, booking nudge, Compare screen and Fastest sort
+- Ask understands towns with no airport, arrival and departure times, and
+  dates like "December 10–14", and no longer invents places or travelers
+
 ## 2.5 — Map-first (build 4, Nov 30 2026)
 
 - The whole Search flow sits on a full-screen Apple Maps map with a draggable
