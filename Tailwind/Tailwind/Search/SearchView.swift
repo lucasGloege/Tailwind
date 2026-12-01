@@ -96,12 +96,13 @@ struct SearchView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center, spacing: 8) {
+            // Panel-sized title: the map above already does the big moment.
             Text("Where to?")
-                .font(.largeTitle.weight(.semibold))
+                .font(.title2.weight(.semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer()
+                .layoutPriority(1)
+            Spacer(minLength: 8)
             travelersPill
             Menu {
                 Picker("Trip", selection: $model.isRoundTrip.animation(Theme.spring)) {
@@ -120,17 +121,18 @@ struct SearchView: View {
                 .background(Theme.card, in: Capsule())
                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
             }
+            .fixedSize()
             .sensoryFeedback(.selection, trigger: model.isRoundTrip)
         }
-        .padding(.top, 8)
+        .padding(.top, 4)
     }
 
     private var travelersPill: some View {
         Button { showTravelers = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: model.passengers.total > 1 ? "person.2.fill" : "person.fill")
-                    .font(.caption)
-                Text("\(model.passengers.total) · \(model.cabin.title)")
+            // Drops the cabin name when space is tight instead of cutting it.
+            ViewThatFits(in: .horizontal) {
+                travelersLabel(showCabin: true)
+                travelersLabel(showCabin: false)
             }
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.primary)
@@ -141,6 +143,15 @@ struct SearchView: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("\(model.passengers.summary), \(model.cabin.title)")
+    }
+
+    private func travelersLabel(showCabin: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: model.passengers.total > 1 ? "person.2.fill" : "person.fill")
+                .font(.caption)
+            Text(showCabin ? "\(model.passengers.total) · \(model.cabin.title)" : "\(model.passengers.total)")
+        }
+        .fixedSize()
     }
 
     // MARK: Ticket
