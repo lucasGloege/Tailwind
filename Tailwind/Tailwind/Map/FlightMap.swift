@@ -166,6 +166,21 @@ private struct MapScene {
     /// across the date line so Pacific routes stay in one piece.
     static func fit(_ points: [GeoPoint]) -> MapCameraPosition {
         guard let first = points.first else { return .automatic }
+
+        // Long routes (SFO → SYD) are too big for a flat rect: MapKit stops
+        // zooming out, so the route ends up edge to edge. Show them on the
+        // globe instead, looking down on the middle of the route from far
+        // enough away to see both ends.
+        let sum = points.reduce(SIMD3<Double>(0, 0, 0)) { $0 + $1.unit }
+        if (sum * sum).sum() > 1e-9 {
+            let center = GeoPoint(unit: sum)
+            let reach = points.map { center.angle(to: $0) }.max() ?? 0
+            if reach > 0.3 {   // more than ~17° from the middle to an end
+                let distance = min(34_000_000, reach * 6_371_000 * 4.6)
+                return .camera(MapCamera(centerCoordinate: center.coordinate, distance: distance))
+            }
+        }
+
         let world = MKMapSize.world.width
         let x0 = MKMapPoint(first.coordinate).x
         var minX = Double.infinity, maxX = -Double.infinity
@@ -182,7 +197,7 @@ private struct MapScene {
         var rect = MKMapRect(x: minX, y: minY, width: max(maxX - minX, minimum), height: max(maxY - minY, minimum))
         // Generous room around the route: the end dots, their code labels,
         // the map button and the Apple Maps logo all need space.
-        rect = rect.insetBy(dx: -rect.width * 0.45, dy: -rect.height * 0.6)
+        rect = rect.insetBy(dx: -rect.width * 0.35, dy: -rect.height * 0.5)
         return .rect(rect)
     }
 }
