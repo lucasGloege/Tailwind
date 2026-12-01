@@ -506,7 +506,7 @@ private struct BoardingPass: View {
         let flag = verdict.redFlag.map { " · \($0)" } ?? ""
         let color = verdict.level == .tight || verdict.redFlag != nil ? Color(hex: 0xB45309)
             : verdict.level == .comfortable ? Theme.paperPriceDown : Theme.paperSecondary
-        return base + Text(" · \(verdict.label)\(flag)").foregroundStyle(color)
+        return Text("\(base)\(Text(" · \(verdict.label)\(flag)").foregroundStyle(color))")
     }
 
     private func stopsLabel(_ flight: Flight) -> String {

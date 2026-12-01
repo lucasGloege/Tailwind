@@ -68,7 +68,7 @@ enum CalendarReader {
 
     static func holidays(from start: LocalDate, to end: LocalDate) -> [Holiday] {
         guard hasAccess else { return [] }
-        let holidayCalendars = store.calendars(for: .event).filter(isHolidayCalendar)
+        let holidayCalendars = store.calendars(for: .event).filter { isHolidayCalendar($0) }
         guard !holidayCalendars.isEmpty else { return [] }
         let from = Calendar.current.startOfDay(for: start.localNoon)
         let to = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: end.localNoon)) ?? end.localNoon
