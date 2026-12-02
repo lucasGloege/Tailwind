@@ -234,6 +234,10 @@ final class LibraryStore {
                 let before = trips[i].currentPrice
                 if let match = results.flights.first(where: { $0.id == target.id }), let price = match.price {
                     trips[i].latestPrice = price
+                    // Keep the stored flight current too (same flight, new
+                    // fare and seats): the trip screen, widget and list read
+                    // it, and showed the price from when it was saved.
+                    trips[i].flights[trips[i].flights.count - 1] = match
                     trips[i].unavailable = false
                     alerts += priceAlerts(for: trips[i], before: before, now: price)
                     if let goal = trips[i].targetPrice {

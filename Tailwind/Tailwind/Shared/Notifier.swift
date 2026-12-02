@@ -176,13 +176,22 @@ final class DeepLink {
 
 /// Shows notifications while the app is open and routes taps to the trip.
 nonisolated final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+    // Completion-handler versions on purpose: the async ones are bridged by
+    // the system on a background queue at launch, a known source of crashes
+    // when a tap starts the app.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        if let raw = response.notification.request.content.userInfo["tripID"] as? String, let id = UUID(uuidString: raw) {
-            await MainActor.run { DeepLink.shared.tripID = id }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let raw = response.notification.request.content.userInfo["tripID"] as? String
+        DispatchQueue.main.async {
+            if let raw, let id = UUID(uuidString: raw) {
+                MainActor.assumeIsolated { DeepLink.shared.tripID = id }
+            }
+            completionHandler()
         }
     }
 }

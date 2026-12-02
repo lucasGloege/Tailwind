@@ -121,6 +121,7 @@ struct RootView: View {
             applyHomeAirport()
             WidgetBridge.publish(library.upcoming)
             SoundFX.warmUp()
+            openLinkedTrip()
         }
         .onOpenURL { deepLink.handle($0) }
         .onChange(of: tab) { if tab == .saved { library.clearUnseen() } }
@@ -163,12 +164,20 @@ struct RootView: View {
     }
 
     /// A notification or the widget asked for a saved trip.
+    /// Opens the trip a tapped notification or widget points to. Called on
+    /// launch too: tapping a notification that starts the app sets the link
+    /// before any view exists, so the change alone never fired.
     private func openLinkedTrip() {
         guard let id = deepLink.tripID else { return }
         deepLink.tripID = nil
-        guard let trip = library.trip(id) else { tab = .saved; return }
         tab = .saved
-        savedPath = [.summary(trip.query, trip.flights)]
+        guard let trip = library.trip(id) else { return }
+        // Switch tabs first, then push on the next turn of the run loop, so
+        // the Trips stack (and its map) exists before it navigates.
+        Task { @MainActor in
+            await Task.yield()
+            savedPath = [.summary(trip.query, trip.flights)]
+        }
     }
 
     /// Pre-fill "From" with your home airports, all searched together.

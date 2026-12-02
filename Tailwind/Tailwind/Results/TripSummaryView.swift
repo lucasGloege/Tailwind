@@ -16,8 +16,14 @@ struct TripSummaryView: View {
         return library.trips.first { $0.key == key }
     }
 
-    /// The last pick carries the trip total (return prices are round-trip totals).
-    private var total: Flight? { flights.last }
+    /// The last pick carries the trip total (return prices are round-trip
+    /// totals). A saved trip shows its latest checked price, not the one
+    /// from when this screen was opened or the trip was saved.
+    private var total: Flight? {
+        guard var last = flights.last else { return nil }
+        if let latest = savedTrip?.latestPrice { last.price = latest }
+        return last
+    }
 
     /// Shown inside another screen (the right pane on iPhone Duo): no
     /// navigation chrome; Save and Book sit inline.
