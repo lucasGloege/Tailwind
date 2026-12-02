@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Your saved trips and recent searches as quiet rows, in the same style as
-/// flight rows: airline chip · route and dates · price and change.
+/// Your saved trips and recent searches as Flighty-size rows, like the
+/// flight results: airline tile · flight number and price · "San Francisco
+/// to Vancouver" · times (a saved trip) or what was searched (a recent one).
 struct RecentSavedList: View {
     struct Row: Identifiable {
         let id: String
@@ -10,6 +11,14 @@ struct RecentSavedList: View {
         let origin: String
         let destination: String
         let dates: String
+        /// "F8 1312" for a saved trip; nil for a recent search.
+        var flightNumber: String? = nil
+        /// The outbound's departure and arrival, for a saved trip.
+        var departure: String? = nil
+        var arrival: String? = nil
+        var dayOffset = 0
+        /// "Round trip · 1 traveler" for a recent search.
+        var detail: String = ""
         let fare: String
         let status: String
         let statusColor: Color
@@ -31,7 +40,7 @@ struct RecentSavedList: View {
 
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 {
-                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 44)
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, BigRowMetrics.dividerInset)
                 }
                 Button(action: row.open) { line(row) }
                     .buttonStyle(PressableStyle(scale: 0.99))
@@ -46,44 +55,46 @@ struct RecentSavedList: View {
     }
 
     private func line(_ row: Row) -> some View {
-        HStack(spacing: 12) {
+        BigRow(topLeading: row.flightNumber ?? (row.status == "Past" ? "Past search" : "Recent search"),
+               from: BigRowMetrics.city(row.origin),
+               to: BigRowMetrics.city(row.destination)) {
             if let airline = row.airline {
-                LiveryChip(codes: [airline], size: 32)
+                AirlineTile(codes: [airline])
             } else {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.secondary)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                SymbolTile(systemName: "clock.arrow.circlepath")
             }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(row.origin) → \(row.destination)")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.primary)
+        } topTrailing: {
+            if row.fare.isEmpty {
                 Text(row.dates)
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
-            }
-            .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 2) {
-                if !row.fare.isEmpty {
+                    .lineLimit(1)
+            } else {
+                HStack(spacing: 6) {
                     Text(row.fare)
-                        .font(.callout.weight(.semibold))
+                        .font(.headline)
                         .monospacedDigit()
                         .foregroundStyle(.primary)
+                    if row.status != "Saved" {
+                        Text(row.status)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(row.statusColor)
+                    }
                 }
-                Text(row.status)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(row.statusColor)
+                .lineLimit(1)
+            }
+        } bottom: {
+            if let departure = row.departure, let arrival = row.arrival {
+                DepartArriveLine(origin: row.origin, departure: departure,
+                                 destination: row.destination, arrival: arrival,
+                                 dayOffset: row.dayOffset)
+            } else {
+                Text(row.detail.isEmpty ? row.dates : row.detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
             }
         }
-        .padding(.vertical, 10)
-        .frame(minHeight: 56)
-        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }

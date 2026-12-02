@@ -1,7 +1,8 @@
 import FlightKit
 import SwiftUI
 
-/// One flight as a dense row: livery chip · times · airline, stops, duration · price.
+/// One flight as a Flighty-size row: airline tile · "UA 481 · Nonstop · 5h 2m" and price ·
+/// "San Francisco to Raleigh/Durham" · departure and arrival times.
 /// Rows sit on the page between hairlines; the list draws the hairlines.
 struct FlightCard: View {
     let flight: Flight
@@ -24,73 +25,64 @@ struct FlightCard: View {
         return Array(codes.prefix(2))
     }
 
+    /// "UA 481 · Nonstop", or "UA 481 + 1 · 1 stop" for connections.
+    private var topLine: String {
+        var number = flight.legs.first?.displayFlightNumber ?? Format.airlines(flight)
+        if flight.legs.count > 1 { number += " +\(flight.legs.count - 1)" }
+        return "\(number) · \(Format.stopsShort(flight)) · \(Format.duration(flight.durationMinutes))"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let badge { badge.padding(.leading, 44) }
+        VStack(alignment: .leading, spacing: 0) {
+            if let badge { badge.padding(.leading, BigRowMetrics.dividerInset).padding(.top, 10) }
 
-            HStack(alignment: .center, spacing: 12) {
-                LiveryChip(codes: chipCodes, size: 32)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(flight.departure?.timeString ?? "") – \(flight.arrival?.timeString ?? "")")
-                            .font(.callout.weight(.medium))
-                            .monospacedDigit()
-                        if flight.arrivalDayOffset > 0 {
-                            Text("+\(flight.arrivalDayOffset)")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(Theme.secondary)
-                        }
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                    HStack(spacing: 4) {
-                        Text(Format.airlines(flight))
-                        if isPreferred {
-                            Image(systemName: "heart.fill")
-                                .font(.system(size: 8))
-                                .accessibilityLabel("Your airline")
-                        }
-                        Text("· \(Format.stopsShort(flight)) · \(Format.duration(flight.durationMinutes))")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
+            BigRow(topLeading: topLine,
+                   from: BigRowMetrics.city(flight.origin),
+                   to: BigRowMetrics.city(flight.destination)) {
+                AirlineTile(codes: chipCodes)
+            } topTrailing: {
                 if showPrice {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(Format.price(flight.price, currency: flight.currency))
-                            .font(.callout.weight(.semibold))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        if let tag {
-                            Text(tag.text)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(tag.color)
-                                .lineLimit(1)
-                        } else if let each = Format.perPerson(flight.price, travelers: travelers, currency: flight.currency) {
-                            Text(each)
-                                .font(.caption2)
-                                .foregroundStyle(Theme.secondary)
-                                .lineLimit(1)
-                        }
-                    }
+                    Text(Format.price(flight.price, currency: flight.currency))
+                        .font(.headline)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
                 } else if flight.isSeparateTickets {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(Theme.warning)
                         .accessibilityLabel("Separate tickets")
                 }
+            } bottom: {
+                HStack(spacing: 8) {
+                    DepartArriveLine(origin: flight.origin,
+                                     departure: flight.departure?.timeString ?? "",
+                                     destination: flight.destination,
+                                     arrival: flight.arrival?.timeString ?? "",
+                                     dayOffset: flight.arrivalDayOffset)
+                    Spacer(minLength: 4)
+                    if showPrice {
+                        if let tag {
+                            Text(tag.text)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(tag.color)
+                                .lineLimit(1)
+                        } else if isPreferred {
+                            Image(systemName: "heart.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.secondary)
+                                .accessibilityLabel("Your airline")
+                        } else if let each = Format.perPerson(flight.price, travelers: travelers, currency: flight.currency) {
+                            Text(each)
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
             }
         }
         .foregroundStyle(.primary)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .contentShape(Rectangle())
     }
 
     /// The one short note under the price, most important first.
@@ -115,7 +107,7 @@ struct HairlineList<Item: Identifiable, Row: View>: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 VStack(spacing: 0) {
                     if index > 0 {
-                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 44)
+                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, BigRowMetrics.dividerInset)
                     }
                     row(index, item)
                 }

@@ -414,12 +414,17 @@ struct SearchView: View {
                 status = ("Saved", Theme.secondary)
             }
             routes.insert("\(trip.origin)-\(trip.destination)-\(trip.departureDate?.iso ?? "")")
+            let outbound = trip.flights.first
             rows.append(RecentSavedList.Row(
                 id: trip.id.uuidString,
                 airline: trip.mainAirline,
                 origin: trip.origin,
                 destination: trip.destination,
                 dates: Self.dates(trip.departureDate, trip.returnDate),
+                flightNumber: outbound?.legs.first?.displayFlightNumber,
+                departure: outbound?.departure?.timeString,
+                arrival: outbound?.arrival?.timeString,
+                dayOffset: outbound?.arrivalDayOffset ?? 0,
                 fare: Format.price(trip.currentPrice, currency: trip.currency),
                 status: status.0,
                 statusColor: status.1,
@@ -437,6 +442,7 @@ struct SearchView: View {
                 origin: recent.origin,
                 destination: recent.destination,
                 dates: Self.dates(recent.departure, recent.returnDate),
+                detail: recent.returnDate == nil ? "One way" : "Round trip",
                 fare: "",
                 status: recent.departure < LocalDate(Date()) ? "Past" : "Recent",
                 statusColor: Theme.tertiary,

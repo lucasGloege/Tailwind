@@ -12,6 +12,9 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - The airport picker finds places with no airport too (Lake Tahoe, Banff,
   Disneyland) and flies you to the nearest one
 - Travelers, cabin and trip type fold into one line under the ticket
+- Bigger, calmer rows for flight results and recent and saved trips: the
+  airline's logo, its flight number, "San Francisco to Raleigh/Durham" and
+  the times
 - Pills are spaced to look even; the save star pulses; icons crossfade;
   the panel rubber-bands at its ends
 - Smoother panel: drag it from anywhere, it slides instead of resizing, and
