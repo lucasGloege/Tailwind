@@ -14,7 +14,10 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Travelers, cabin and trip type fold into one line under the ticket
 - Pills are spaced to look even; the save star pulses; icons crossfade;
   the panel rubber-bands at its ends
-- Duo layout fixed, the map no longer jitters while dragging the panel
+- Smoother panel: drag it from anywhere, it slides instead of resizing, and
+  the map stays put; Duo layout fixed
+- Tapping a price alert no longer crashes the app, and saved trips show
+  their latest price
 - Removed the Sunday digest, booking nudge, Compare screen and Fastest sort
 - Ask understands towns with no airport, arrival and departure times, and
   dates like "December 10–14", and no longer invents places or travelers
