@@ -24,11 +24,7 @@ struct MapScreen<Panel: View>: View {
         self.panel = panel
         _detent = State(initialValue: initial)
     }
-    @GestureState private var drag: CGFloat = 0
-    /// Leftover slide after a release, sprung back to 0.
-    @State private var settle: CGFloat = 0
 
-    private let handleHeight: CGFloat = 22
 
     var body: some View {
         GeometryReader { geo in
@@ -39,27 +35,16 @@ struct MapScreen<Panel: View>: View {
             }
         }
         .environment(\.mapStage, stage)
-        .environment(\.panelDetent, hSize == .regular ? .high : detent)
-        .environment(\.requestPanelDetent, PanelRequest { new in
-            guard hSize != .regular, new != detent else { return }
-            detent = new
-        })
     }
 
     // MARK: Phone
 
     private func height(_ d: PanelDetent, in geo: GeometryProxy) -> CGFloat {
-        let full = geo.size.height
-        switch d {
-        case .low: return 200
-        case .medium: return max(320, full * 0.5)
-        case .high: return full - 12
-        }
+        PanelHeights(geo)(d)
     }
 
     private func compact(_ geo: GeometryProxy) -> some View {
         let base = height(detent, in: geo)
-        let current = rubberBanded(base - drag, in: geo)
         // The map fills the screen and never changes size or position:
         // resizing or sliding a live map while the panel animates starved
         // Metal of drawables (frozen, half-black map, and a Metal assert in
@@ -87,94 +72,11 @@ struct MapScreen<Panel: View>: View {
                 .padding(.top, 8)
                 .opacity(detent == .high ? 0 : 1)
 
-            // The panel keeps its resting size while you drag and only
-            // slides; it resizes once, when it settles. Resizing its content
-            // on every frame of a drag is what made it feel heavy.
-            VStack(spacing: 0) {
-                handle
-                    .gesture(dragGesture(geo), including: detent == .high ? .all : .subviews)
-                panel()
-                    .environment(\.horizontalSizeClass, .compact)
-                    // Below full height, a swipe on the content moves the
-                    // panel (like Apple Maps); at full height it scrolls.
-                    .scrollDisabled(detent != .high)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .frame(height: base, alignment: .top)
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-            .background {
-                // Runs well below the panel, so lifting it never shows a gap.
-                UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
-                    .fill(Theme.background)
-                    .padding(.bottom, -height(.high, in: geo))
-                    .shadow(color: .black.opacity(0.45), radius: 18, y: -2)
-            }
-            .offset(y: base - current + settle)
-            // Below full height the whole panel drags; at full height only
-            // the handle does (the content scrolls).
-            .simultaneousGesture(dragGesture(geo), including: detent == .high ? .subviews : .all)
-            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: detent)
+            // The panel lives in its own view so dragging it re-renders
+            // only the panel, never the map or this screen.
+            PanelSheet(detent: $detent, heights: PanelHeights(geo),
+                       content: panel().environment(\.horizontalSizeClass, .compact))
         }
-        .sensoryFeedback(.selection, trigger: detent)
-    }
-
-    private var handle: some View {
-        Capsule()
-            .fill(Theme.raised)
-            .frame(width: 38, height: 5)
-            .frame(maxWidth: .infinity)
-            .frame(height: handleHeight)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                withAnimation { detent = detent == .high ? .medium : .high }
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Panel")
-            .accessibilityHint("Swipe up or down to resize")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: detent = detent == .low ? .medium : .high
-                case .decrement: detent = detent == .high ? .medium : .low
-                @unknown default: break
-                }
-            }
-    }
-
-    /// Past the top or bottom height the panel still follows your finger,
-    /// but less and less, then springs back when you let go.
-    private func rubberBanded(_ raw: CGFloat, in geo: GeometryProxy) -> CGFloat {
-        let lo = height(.low, in: geo), hi = height(.high, in: geo)
-        func stretch(_ over: CGFloat) -> CGFloat { over * 0.55 * 240 / (240 + over * 0.55) }
-        if raw > hi { return hi + stretch(raw - hi) }
-        if raw < lo { return lo - stretch(lo - raw) }
-        return raw
-    }
-
-    private func dragGesture(_ geo: GeometryProxy) -> some Gesture {
-        DragGesture(minimumDistance: 6)
-            .updating($drag) { value, state, _ in
-                // Sideways swipes (chips, carousels) don't move the panel.
-                let t = value.translation
-                state = abs(t.height) >= abs(t.width) ? t.height : 0
-            }
-            .onEnded { value in
-                let t = value.translation
-                guard abs(t.height) >= abs(t.width) else { return }
-                let base = height(detent, in: geo)
-                let released = rubberBanded(base - t.height, in: geo)
-                // Snap to the nearest height, nudged by how fast it was flicked.
-                let projected = base - value.predictedEndTranslation.height
-                let next = PanelDetent.allCases.min { abs(height($0, in: geo) - projected) < abs(height($1, in: geo) - projected) } ?? .medium
-                // Resize once, instantly, keeping the top edge where your
-                // finger left it; then spring the slide back to rest.
-                var instant = Transaction()
-                instant.disablesAnimations = true
-                withTransaction(instant) {
-                    detent = next
-                    settle = height(next, in: geo) - released
-                }
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { settle = 0 }
-            }
     }
 
     // MARK: Wide (iPhone Duo open)
@@ -205,6 +107,7 @@ struct MapScreen<Panel: View>: View {
 
             panel()
                 .environment(\.horizontalSizeClass, .compact)
+                .environment(\.panelDetent, .high)
                 // The sideways tab bar adds a trailing safe area that was
                 // squeezing the column's content into its left two thirds.
                 .ignoresSafeArea(.container, edges: .horizontal)
@@ -257,4 +160,137 @@ extension EnvironmentValues {
     /// How tall the panel is right now (`.high` for the Duo column).
     @Entry var panelDetent: PanelDetent = .medium
     @Entry var requestPanelDetent = PanelRequest { _ in }
+}
+
+// MARK: - Panel
+
+/// The panel's three resting heights for a screen size.
+struct PanelHeights {
+    let low: CGFloat, medium: CGFloat, high: CGFloat
+
+    init(_ geo: GeometryProxy) {
+        let full = geo.size.height
+        low = 200
+        medium = max(320, full * 0.5)
+        high = full - 12
+    }
+
+    func callAsFunction(_ detent: PanelDetent) -> CGFloat {
+        switch detent {
+        case .low: low
+        case .medium: medium
+        case .high: high
+        }
+    }
+
+    /// Past the top or bottom height the panel still follows your finger,
+    /// but less and less, then springs back when you let go.
+    func rubberBanded(_ raw: CGFloat) -> CGFloat {
+        func stretch(_ over: CGFloat) -> CGFloat { over * 0.55 * 240 / (240 + over * 0.55) }
+        if raw > high { return high + stretch(raw - high) }
+        if raw < low { return low - stretch(low - raw) }
+        return raw
+    }
+
+    func nearest(to height: CGFloat) -> PanelDetent {
+        PanelDetent.allCases.min { abs(self($0) - height) < abs(self($1) - height) } ?? .medium
+    }
+}
+
+/// The draggable sheet. It keeps its resting size while you drag and only
+/// slides; it resizes once, instantly, when it settles (or is moved by a
+/// tap or a screen asking), keeping its top edge in place, then springs
+/// the rest of the way. Resizing the content on every frame is what made
+/// it feel heavy.
+private struct PanelSheet<Content: View>: View {
+    @Binding var detent: PanelDetent
+    let heights: PanelHeights
+    let content: Content
+
+    @GestureState private var drag: CGFloat = 0
+    /// Leftover slide after a resize, sprung back to 0.
+    @State private var settle: CGFloat = 0
+
+    private let handleHeight: CGFloat = 22
+
+    var body: some View {
+        let base = heights(detent)
+        let current = heights.rubberBanded(base - drag)
+        VStack(spacing: 0) {
+            handle
+                .gesture(dragGesture, including: detent == .high ? .all : .subviews)
+            content
+                // Below full height, a swipe on the content moves the panel
+                // (like Apple Maps); at full height it scrolls.
+                .scrollDisabled(detent != .high)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .environment(\.panelDetent, detent)
+                .environment(\.requestPanelDetent, PanelRequest { move(to: $0) })
+        }
+        .frame(height: base, alignment: .top)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+        .background {
+            // Runs well below the panel, so lifting it never shows a gap.
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                .fill(Theme.background)
+                .padding(.bottom, -heights.high)
+                .shadow(color: .black.opacity(0.45), radius: 18, y: -2)
+        }
+        .offset(y: base - current + settle)
+        // Below full height the whole panel drags; at full height only the
+        // handle does (the content scrolls).
+        .simultaneousGesture(dragGesture, including: detent == .high ? .subviews : .all)
+        .sensoryFeedback(.selection, trigger: detent)
+    }
+
+    /// Resize to `next` instantly with the top edge where it is now, then
+    /// spring the slide home.
+    private func move(to next: PanelDetent, from shown: CGFloat? = nil) {
+        let from = shown ?? (heights(detent) - settle)
+        guard next != detent || from != heights(next) else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            detent = next
+            settle = heights(next) - from
+        }
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { settle = 0 }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 6)
+            .updating($drag) { value, state, _ in
+                // Sideways swipes (chips, carousels) don't move the panel.
+                let t = value.translation
+                state = abs(t.height) >= abs(t.width) ? t.height : 0
+            }
+            .onEnded { value in
+                let t = value.translation
+                guard abs(t.height) >= abs(t.width) else { return }
+                let base = heights(detent)
+                // Snap to the nearest height, nudged by how fast it was flicked.
+                let next = heights.nearest(to: base - value.predictedEndTranslation.height)
+                move(to: next, from: heights.rubberBanded(base - t.height) - settle)
+            }
+    }
+
+    private var handle: some View {
+        Capsule()
+            .fill(Theme.raised)
+            .frame(width: 38, height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: handleHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { move(to: detent == .high ? .medium : .high) }
+            .accessibilityElement()
+            .accessibilityLabel("Panel")
+            .accessibilityHint("Swipe up or down to resize")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: move(to: detent == .low ? .medium : .high)
+                case .decrement: move(to: detent == .high ? .medium : .low)
+                @unknown default: break
+                }
+            }
+    }
 }
