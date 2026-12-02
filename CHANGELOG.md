@@ -36,6 +36,10 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Ask writes its own short answer instead of reading out a list, shows
   up to three options even for fixed dates, and finds landmarks like Lake
   Tahoe
+- Ask counts travelers from how you say it ("my wife and our two kids"),
+  moves the trip for "a day later", understands typos and short names
+  (Pheonix, NYC), only saves when you ask it to, and tells you when a
+  place is a drive rather than a flight
 
 ## 2.5 — Map-first (build 4, Nov 30 2026)
 

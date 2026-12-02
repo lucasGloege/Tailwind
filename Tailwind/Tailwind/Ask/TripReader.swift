@@ -28,6 +28,13 @@ struct TripReading: Equatable {
     /// The stay they asked for when it was longer than Ask searches (30 nights).
     var cappedFrom: Int?
     var holiday: String?
+    /// Travelers, when the message counts them ("me and my girlfriend",
+    /// "3 people", "my wife and our two kids").
+    var adults: Int?
+    var children: Int?
+    /// "A day later", "a week earlier": move the last trip's dates.
+    var shiftDays: Int?
+    var useCalendar = false
 
     var hasDates: Bool { earliest != nil }
     /// Said anything about how long they stay.
@@ -195,7 +202,8 @@ enum TripReader {
                 r.nights = max(1, n - 1)...max(1, n - 1)
             } else if let m = t.first(#"\b(\d) weeks?\b"#), let n = int(m[1]), !t.has(#"\b\d weeks? (?:later|earlier|before|after|from|ago)\b"#) {
                 r.nights = (7 * n - 1)...(7 * n + 1)
-            } else if t.has(#"\b(?:a|for a|1) week\b"#) && !t.has(#"\b(?:next|this) week\b"#) {
+            } else if t.has(#"\b(?:a|for a|1) week\b"#) && !t.has(#"\b(?:next|this) week\b"#)
+                        && !t.has(#"\b(?:a|1) week (?:later|earlier|before|after|sooner)\b"#) {
                 r.nights = 6...8
             } else if t.has(#"\blong weekend\b"#) {
                 r.nights = 3...4
@@ -242,6 +250,41 @@ enum TripReader {
             r.returnBefore = 12
         }
         r.nonstop = t.has(#"\b(?:non-?stop|direct)\b"#)
+        r.useCalendar = t.has(#"\bcalendar\b"#)
+
+        // MARK: Shift
+
+        if let m = t.first(#"\b(a|an|\d{1,2}) (day|week)s? (later|after|earlier|before|sooner)\b"#) {
+            let n = int(m[1]) ?? 1
+            let size = m[2] == "week" ? 7 : 1
+            let sign = ["later", "after"].contains(m[3] ?? "") ? 1 : -1
+            r.shiftDays = sign * n * size
+        }
+
+        // MARK: Travelers
+
+        let relation = #"(?:wife|husband|girlfriend|boyfriend|partner|fianc[eé]e?|mom|mother|dad|father|brother|sister|friend|roommate|coworker|colleague|boss|grandma|grandpa|grandmother|grandfather|aunt|uncle|cousin)"#
+        let kidWords = #"(?:kids|children|sons|daughters|boys|girls|toddlers)"#
+        let kids = t.first(#"\b(\d{1,2}) (?:little )?\#(kidWords)\b"#).flatMap { int($0[1]) }
+            ?? (t.count(#"(?:,|\band|\bwith|&) ?(?:my|our) (?:son|daughter|kid|child|baby)\b"#)).nonZero
+        if let m = t.first(#"\b(\d{1,2}) (?:people|adults|travelers|travellers|persons|passengers|of us)\b"#) ?? t.first(#"\bparty of (\d{1,2})\b"#),
+           let n = int(m[1]), n >= 1 {
+            let c = min(kids ?? 0, max(0, n - 1))
+            r.adults = n - c
+            r.children = c
+        } else if t.has(#"\b(?:just|only) me\b"#) {
+            r.adults = 1
+            r.children = 0
+        } else {
+            // Named company joins "me": ", my wife", "and my girlfriend",
+            // "with my brother". "My grandma said…" on its own isn't company.
+            let named = t.count(#"(?:,|\band|\bwith|&|\btake|\bbring) ?(?:my|our) \#(relation)\b"#)
+            let friends = t.first(#"\b(\d{1,2}) (?:friends|coworkers|colleagues|adults)\b"#).flatMap { int($0[1]) } ?? 0
+            if named > 0 || friends > 0 || (kids ?? 0) > 0 {
+                r.adults = min(9, 1 + named + friends)
+                r.children = kids ?? 0
+            }
+        }
         return r
     }
 
@@ -348,6 +391,15 @@ private struct Pattern {
     }
 
     func has(_ pattern: String) -> Bool { first(pattern) != nil }
+
+    func count(_ pattern: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return 0 }
+        return regex.numberOfMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
+    }
+}
+
+private extension Int {
+    var nonZero: Int? { self == 0 ? nil : self }
 }
 
 extension TripReading {

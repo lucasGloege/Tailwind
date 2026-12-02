@@ -66,7 +66,7 @@ final class AskEngine {
             return
         }
 
-        let next: TripPlan
+        var next: TripPlan
         do {
             next = try await AskAI.plan(
                 message: text,
@@ -77,6 +77,15 @@ final class AskEngine {
         } catch {
             say("Sorry, I didn't catch that. Tell me where you want to go and roughly when.")
             return
+        }
+
+        // The model called "Actually make it 2 people" a save. Saving and
+        // opening need words that say so; otherwise it's a change to the search.
+        if next.intent == .saveOption, !Self.says(#"\b(save|keep|watch|track|star|bookmark|yes|yeah|yep|sure|ok|okay|do it|that one)\b"#, in: text) {
+            next.intent = .findFlights
+        }
+        if next.intent == .openOption, !Self.says(#"\b(show|open|see|details|look at|view|pull up)\b"#, in: text) {
+            next.intent = .findFlights
         }
 
         switch next.intent {
@@ -148,6 +157,18 @@ final class AskEngine {
             return
         }
 
+        // Somewhere you'd drive to ("Napa" from the Bay Area): its airports
+        // are your own, or close enough that a flight makes no sense.
+        let flyTo = destination.codes.filter { !origins.contains($0) }
+        let closest = origins.compactMap { GeoPoint(Directory.airport($0)) }.flatMap { o in
+            destination.codes.compactMap { GeoPoint(Directory.airport($0)) }.map { o.miles(to: $0) }
+        }.min()
+        if flyTo.isEmpty || (closest ?? .infinity) < 100 {
+            let town = destination.name.replacingOccurrences(of: #" \([A-Z]{3}\)$"#, with: "", options: .regularExpression)
+            say(notice + "\(town) is a short drive from your airports, so there's nothing worth flying. Want to try somewhere farther?")
+            return
+        }
+
         // Dates. The model sometimes uses this year for a month that has
         // already passed ("March" in November); move those to next year.
         let tomorrow = LocalDate(Date()).adding(days: 1)
@@ -203,7 +224,7 @@ final class AskEngine {
 
         let request = PriceScanner.Request(
             origins: origins,
-            destinations: destination.codes,
+            destinations: flyTo,
             earliest: earliest,
             latest: latest,
             nights: nights,
@@ -322,6 +343,20 @@ final class AskEngine {
             p.minNights = 0
             p.maxNights = 0
         }
+        // "What about a day later?": the same trip, moved.
+        if let shift = read.shiftDays, !read.hasDates, let previous {
+            let move = { (s: String) in LocalDate(s).map { $0.adding(days: shift).iso } ?? s }
+            p.earliestDeparture = move(previous.earliestDeparture)
+            p.latestDeparture = move(previous.latestDeparture)
+            p.returnDate = move(previous.returnDate)
+            p.minNights = previous.minNights
+            p.maxNights = previous.maxNights
+        }
+        if let adults = read.adults {
+            p.adults = max(1, adults)
+            p.children = read.children ?? 0
+        }
+        if read.useCalendar { p.useCalendar = true } else if newTrip { p.useCalendar = false }
         if let oneWay = read.oneWay {
             p.oneWay = oneWay
         } else if newTrip {
@@ -349,6 +384,10 @@ final class AskEngine {
         return p
     }
 
+    private static func says(_ pattern: String, in message: String) -> Bool {
+        message.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// "Me and my girlfriend", "the four of us", "with the kids"…
     private static func mentionsCompany(_ message: String) -> Bool {
         let tokens = Set(message.lowercased().components(separatedBy: CharacterSet.letters.inverted))
@@ -362,12 +401,23 @@ final class AskEngine {
     /// city or country of the airport it points to ("Malé" for "Maldives").
     private static func mentions(_ place: String, in message: String) -> Bool {
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
-        let text = fold(message)
+        var text = fold(message)
+        // Short names people use ("NYC" for New York).
+        let nicknames = ["nyc": "new york", "la": "los angeles", "sf": "san francisco", "dc": "washington",
+                         "vegas": "las vegas", "philly": "philadelphia", "nola": "new orleans", "socal": "los angeles",
+                         "atl": "atlanta", "chi": "chicago"]
+        let words = text.components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
+        for word in words { if let long = nicknames[word] { text += " " + long } }
         let skip: Set<String> = ["usa", "the", "city", "island", "islands", "airport", "international", "north", "south", "east", "west", "new"]
+        // A typo still counts ("Pheonix" for Phoenix).
+        let close = { (want: String) -> Bool in
+            let limit = want.count >= 7 ? 2 : (want.count >= 5 ? 1 : 0)
+            return limit > 0 && words.contains { abs($0.count - want.count) <= limit && Self.distance($0, want) <= limit }
+        }
         func named(_ s: String) -> Bool {
             fold(s).components(separatedBy: CharacterSet.letters.inverted)
                 .filter { $0.count >= 3 && !skip.contains($0) }
-                .contains { text.contains($0) }
+                .contains { text.contains($0) || close($0) }
         }
         if named(place) { return true }
         let english = Locale(identifier: "en_US")
@@ -375,6 +425,21 @@ final class AskEngine {
             [airport.city, airport.country.flatMap { english.localizedString(forRegionCode: $0) }].compactMap { $0 }
         }
         return related.contains(where: named)
+    }
+
+    /// Edit distance (insert, delete, swap a letter), for typos.
+    private static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard !a.isEmpty, !b.isEmpty else { return max(a.count, b.count) }
+        var previous = Array(0...b.count)
+        for i in 1...a.count {
+            var row = [i] + Array(repeating: 0, count: b.count)
+            for j in 1...b.count {
+                row[j] = min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            }
+            previous = row
+        }
+        return previous[b.count]
     }
 
     /// A "this month" date the model put in the past, moved forward a year.
@@ -477,7 +542,9 @@ final class AskEngine {
 
     /// "in January", "in June–July", or "between Jan 4 and Feb 2".
     private static func window(_ a: LocalDate, _ b: LocalDate) -> String {
-        let names = Calendar(identifier: .gregorian).monthSymbols
+        // Calendar.current carries the locale; a bare Gregorian calendar
+        // names months "M01".
+        let names = Calendar.current.monthSymbols
         let monthEnd = { (d: LocalDate) in d.adding(days: 1).month != d.month }
         let wholeStart = a.day <= 2 || a == LocalDate(Date()).adding(days: 1)
         if wholeStart, monthEnd(b) {
