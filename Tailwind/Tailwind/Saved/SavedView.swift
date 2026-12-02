@@ -59,6 +59,7 @@ struct SavedView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .panelScrollHandoff()
         .screenBackground()
         .refreshable { await library.refreshPrices() }
         .animation(Theme.spring, value: library.trips)

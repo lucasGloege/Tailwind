@@ -41,6 +41,7 @@ struct TripSummaryView: View {
                 .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .panelScrollHandoff()
         .screenBackground()
         .safeAreaInset(edge: .bottom) {
             if embedded {

@@ -60,6 +60,7 @@ struct SearchView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .panelScrollHandoff()
         .screenBackground()
         .toolbarVisibility(.hidden, for: .navigationBar)
         .onChange(of: model.departDate) { model.departDateChanged() }

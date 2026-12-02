@@ -208,6 +208,11 @@ private struct PanelSheet<Content: View>: View {
     let content: Content
 
     @GestureState private var drag: CGFloat = 0
+    /// A pull handed over by the content's scroll view (pulled down at
+    /// its top), in points.
+    @State private var pulled: CGFloat = 0
+    /// The content is taller than the panel (it can scroll at full height).
+    @State private var contentScrolls = true
     /// Leftover slide after a resize, sprung back to 0.
     @State private var settle: CGFloat = 0
 
@@ -215,19 +220,34 @@ private struct PanelSheet<Content: View>: View {
 
     var body: some View {
         let base = heights(detent)
-        let current = heights.rubberBanded(base - drag)
+        let current = heights.rubberBanded(base - drag - pulled)
         VStack(spacing: 0) {
             handle
-                .gesture(dragGesture, including: detent == .high ? .all : .subviews)
+                .gesture(dragGesture, including: panelOwnsContent ? .subviews : .all)
             content
                 // Below full height, a swipe on the content moves the panel
-                // (like Apple Maps); at full height it scrolls.
+                // (like Apple Maps); at full height it scrolls, and only if
+                // there's more than fits. Pulling down at the top hands the
+                // drag back to the panel (panelScrollHandoff).
                 .scrollDisabled(detent != .high)
+                .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+                // Laid out at full height, with the part below the visible
+                // edge as safe area, so a drag reveals buttons and rows that
+                // are already there instead of an empty panel.
+                .safeAreaPadding(.bottom, heights.high - base)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .environment(\.panelDetent, detent)
                 .environment(\.requestPanelDetent, PanelRequest { move(to: $0) })
+                .environment(\.panelHandoff, PanelHandoff(
+                    changed: { pulled = $0 },
+                    ended: { translation, velocity in
+                        let base = heights(detent)
+                        let next = heights.nearest(to: base - translation - velocity * 0.2)
+                        move(to: next, from: heights.rubberBanded(base - translation) - settle, clearPull: true)
+                    },
+                    scrolls: { contentScrolls = $0 }))
         }
-        .frame(height: base, alignment: .top)
+        .frame(height: heights.high, alignment: .top)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
         .background {
             // Runs well below the panel, so lifting it never shows a gap.
@@ -236,23 +256,28 @@ private struct PanelSheet<Content: View>: View {
                 .padding(.bottom, -heights.high)
                 .shadow(color: .black.opacity(0.45), radius: 18, y: -2)
         }
-        .offset(y: base - current + settle)
-        // Below full height the whole panel drags; at full height only the
-        // handle does (the content scrolls).
-        .simultaneousGesture(dragGesture, including: detent == .high ? .subviews : .all)
+        .offset(y: heights.high - current + settle)
+        // Below full height (or when nothing scrolls) the whole panel drags;
+        // otherwise only the handle does and the content scrolls.
+        .simultaneousGesture(dragGesture, including: panelOwnsContent ? .all : .subviews)
         .sensoryFeedback(.selection, trigger: detent)
     }
 
+    /// Whether a drag anywhere on the panel moves it: below full height, or
+    /// at full height when there's nothing to scroll.
+    private var panelOwnsContent: Bool { detent != .high || !contentScrolls }
+
     /// Resize to `next` instantly with the top edge where it is now, then
     /// spring the slide home.
-    private func move(to next: PanelDetent, from shown: CGFloat? = nil) {
+    private func move(to next: PanelDetent, from shown: CGFloat? = nil, clearPull: Bool = false) {
         let from = shown ?? (heights(detent) - settle)
-        guard next != detent || from != heights(next) else { return }
+        guard next != detent || from != heights(next) || clearPull else { return }
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
             detent = next
             settle = heights(next) - from
+            if clearPull { pulled = 0 }
         }
         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { settle = 0 }
     }

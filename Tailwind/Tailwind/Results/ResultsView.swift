@@ -124,6 +124,7 @@ struct ResultsView: View {
             .readableWidth(isSplit || embedded ? .infinity : Theme.readableWidth)
         }
         .scrollIndicators(.hidden)
+        .panelScrollHandoff()
         .refreshable { await load() }
     }
 
