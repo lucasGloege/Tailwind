@@ -182,7 +182,7 @@ struct SearchView: View {
     private var quickRoutes: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(boardRows.prefix(4), id: \.id) { row in
+                ForEach(boardRows.prefix(3), id: \.id) { row in
                     Button(action: row.open) {
                         Text("\(row.origin) → \(row.destination)")
                             .font(.subheadline.weight(.medium))

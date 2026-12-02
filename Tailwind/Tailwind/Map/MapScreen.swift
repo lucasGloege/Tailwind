@@ -25,6 +25,8 @@ struct MapScreen<Panel: View>: View {
         _detent = State(initialValue: initial)
     }
     @GestureState private var drag: CGFloat = 0
+    /// Leftover slide after a release, sprung back to 0.
+    @State private var settle: CGFloat = 0
 
     private let handleHeight: CGFloat = 22
 
@@ -58,31 +60,24 @@ struct MapScreen<Panel: View>: View {
     private func compact(_ geo: GeometryProxy) -> some View {
         let base = height(detent, in: geo)
         let current = rubberBanded(base - drag, in: geo)
-        // The map is taller than the screen by the panel's height and slid
-        // up by the same amount, so its middle is the middle of the part you
-        // can see. That centers the globe camera (long routes), which MapKit
-        // places in the map's frame and not its safe area. The safe area
-        // trims the frame to the visible part for fitted rects (short
-        // routes) and keeps the Apple Maps logo above the panel.
-        // It follows the panel's resting height, not the live drag: resizing
-        // the map on every frame made it jitter. Its bottom edge always
-        // reaches the screen's, so nothing opens up while you drag.
-        // Its size never changes, only where it sits: resizing a map while
-        // it animates makes Metal drop frames ("Failed to acquire drawable").
+        // The map fills the screen and never changes size or position:
+        // resizing or sliding a live map while the panel animates starved
+        // Metal of drawables (frozen, half-black map, and a Metal assert in
+        // debug builds). The panel only changes the map's safe area, which
+        // fitted rects (short routes) respect, and a focus offset, which the
+        // map uses to aim camera views (long routes on the globe, a lone
+        // origin) above the panel instead of behind it. It follows the
+        // panel's resting height, not the live drag.
         let shift = min(base, height(.medium, in: geo)) + geo.safeAreaInsets.bottom
-        let maxShift = height(.medium, in: geo) + geo.safeAreaInsets.bottom
         let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-        let mapHeight = screen + maxShift
-        let offset = -(shift + maxShift) / 2
+        let focus = (shift - geo.safeAreaInsets.top) / 2 / max(screen, 1)
         return ZStack(alignment: .bottom) {
             Color.clear
-                .overlay(alignment: .top) {
+                .overlay {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
-                        .safeAreaPadding(.top, geo.safeAreaInsets.top - offset)
-                        .safeAreaPadding(.bottom, (shift + maxShift) / 2)
-                        .frame(height: mapHeight)
-                        .offset(y: offset)
-                        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: shift)
+                        .safeAreaPadding(.top, geo.safeAreaInsets.top)
+                        .safeAreaPadding(.bottom, shift)
+                        .environment(\.mapFocusOffset, focus)
                 }
                 .ignoresSafeArea()
 
@@ -92,22 +87,32 @@ struct MapScreen<Panel: View>: View {
                 .padding(.top, 8)
                 .opacity(detent == .high ? 0 : 1)
 
+            // The panel keeps its resting size while you drag and only
+            // slides; it resizes once, when it settles. Resizing its content
+            // on every frame of a drag is what made it feel heavy.
             VStack(spacing: 0) {
                 handle
-                    .gesture(dragGesture(geo))
+                    .gesture(dragGesture(geo), including: detent == .high ? .all : .subviews)
                 panel()
                     .environment(\.horizontalSizeClass, .compact)
+                    // Below full height, a swipe on the content moves the
+                    // panel (like Apple Maps); at full height it scrolls.
+                    .scrollDisabled(detent != .high)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .frame(height: current, alignment: .top)
+            .frame(height: base, alignment: .top)
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
             .background {
-                // Runs down behind the tab bar to the bottom of the screen.
+                // Runs well below the panel, so lifting it never shows a gap.
                 UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
                     .fill(Theme.background)
+                    .padding(.bottom, -height(.high, in: geo))
                     .shadow(color: .black.opacity(0.45), radius: 18, y: -2)
-                    .ignoresSafeArea(edges: .bottom)
             }
+            .offset(y: base - current + settle)
+            // Below full height the whole panel drags; at full height only
+            // the handle does (the content scrolls).
+            .simultaneousGesture(dragGesture(geo), including: detent == .high ? .subviews : .all)
             .animation(.spring(response: 0.42, dampingFraction: 0.86), value: detent)
         }
         .sensoryFeedback(.selection, trigger: detent)
@@ -146,12 +151,29 @@ struct MapScreen<Panel: View>: View {
     }
 
     private func dragGesture(_ geo: GeometryProxy) -> some Gesture {
-        DragGesture(minimumDistance: 4)
-            .updating($drag) { value, state, _ in state = value.translation.height }
+        DragGesture(minimumDistance: 6)
+            .updating($drag) { value, state, _ in
+                // Sideways swipes (chips, carousels) don't move the panel.
+                let t = value.translation
+                state = abs(t.height) >= abs(t.width) ? t.height : 0
+            }
             .onEnded { value in
+                let t = value.translation
+                guard abs(t.height) >= abs(t.width) else { return }
+                let base = height(detent, in: geo)
+                let released = rubberBanded(base - t.height, in: geo)
                 // Snap to the nearest height, nudged by how fast it was flicked.
-                let projected = height(detent, in: geo) - value.predictedEndTranslation.height
-                detent = PanelDetent.allCases.min { abs(height($0, in: geo) - projected) < abs(height($1, in: geo) - projected) } ?? .medium
+                let projected = base - value.predictedEndTranslation.height
+                let next = PanelDetent.allCases.min { abs(height($0, in: geo) - projected) < abs(height($1, in: geo) - projected) } ?? .medium
+                // Resize once, instantly, keeping the top edge where your
+                // finger left it; then spring the slide back to rest.
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) {
+                    detent = next
+                    settle = height(next, in: geo) - released
+                }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { settle = 0 }
             }
     }
 
@@ -229,6 +251,9 @@ struct PanelRequest {
 }
 
 extension EnvironmentValues {
+    /// How far above the map's middle the visible middle is, as a share of
+    /// the map's height (the panel covers the bottom).
+    @Entry var mapFocusOffset: CGFloat = 0
     /// How tall the panel is right now (`.high` for the Duo column).
     @Entry var panelDetent: PanelDetent = .medium
     @Entry var requestPanelDetent = PanelRequest { _ in }

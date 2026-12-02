@@ -233,6 +233,7 @@ struct FlightMap: View {
     var satellite: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mapFocusOffset) private var focusOffset
     @State private var position: MapCameraPosition = .automatic
     @State private var progress: Double = 1
     @State private var endShown = true
@@ -275,13 +276,34 @@ struct FlightMap: View {
         .mapControlVisibility(.hidden)
         .onAppear { apply(scene, animated: false) }
         .onChange(of: scene.key) { apply(MapScene.build(stage), animated: true) }
+        // The panel moved: re-aim, without replaying the route.
+        .onChange(of: focusOffset) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
+                position = aimed(MapScene.build(stage).camera)
+            }
+        }
+    }
+
+    /// MapKit centers a camera view in the map's full frame, ignoring the
+    /// safe area, so a globe view or a lone origin sat behind the panel.
+    /// Move the camera south so its target lands in the middle of the part
+    /// you can see. Fitted rects already respect the safe area.
+    private func aimed(_ position: MapCameraPosition) -> MapCameraPosition {
+        guard let camera = position.camera, focusOffset != 0 else { return position }
+        // MapKit's view is about 30° tall: half of it spans tan(15°) × distance.
+        let meters = Double(focusOffset) * 2 * camera.distance * tan(.pi / 12)
+        let degrees = meters / 6_371_000 * 180 / .pi
+        var center = camera.centerCoordinate
+        center.latitude = max(-80, min(80, center.latitude - degrees))
+        return .camera(MapCamera(centerCoordinate: center, distance: camera.distance,
+                                 heading: camera.heading, pitch: camera.pitch))
     }
 
     /// Moves the camera and replays the route drawing for a new scene.
     private func apply(_ scene: MapScene, animated: Bool) {
         animation?.cancel()
         withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
-            position = scene.camera
+            position = aimed(scene.camera)
         }
         guard scene.animatedLineID != nil, animated, !reduceMotion else {
             progress = 1
