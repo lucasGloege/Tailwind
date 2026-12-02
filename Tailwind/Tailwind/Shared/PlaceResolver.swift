@@ -76,7 +76,11 @@ enum PlaceResolver {
         // Cities with several airports people mean together (Paris → CDG
         // and ORY, Tokyo → HND and NRT).
         let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
-        if let metro = Directory.metros.first(where: { fold($0.name) == fold(text) }) {
+        // "New York City", "NYC", "LA"… name the metro too.
+        let nicknames = ["nyc": "new york", "new york city": "new york", "la": "los angeles", "sf": "san francisco bay area",
+                         "bay area": "san francisco bay area", "dc": "washington", "washington dc": "washington", "washington, dc": "washington"]
+        let wantedMetro = nicknames[fold(text)] ?? fold(text)
+        if let metro = Directory.metros.first(where: { fold($0.name) == wantedMetro }) {
             return Place(codes: metro.codes, name: metro.name)
         }
 
