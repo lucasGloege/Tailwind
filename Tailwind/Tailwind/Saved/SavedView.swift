@@ -4,6 +4,7 @@ import SwiftUI
 struct SavedView: View {
     @Environment(\.mapStage) private var stage
     @Environment(LibraryStore.self) private var library
+    @Environment(\.scenePhase) private var scenePhase
     @Binding var path: [Route]
 
 
@@ -61,7 +62,6 @@ struct SavedView: View {
         .scrollIndicators(.hidden)
         .panelScrollHandoff()
         .screenBackground()
-        .refreshable { await library.refreshPrices() }
         .animation(Theme.spring, value: library.trips)
         .navigationTitle("Trips")
         // Panel-sized title in the content instead of the bar's large one,
@@ -70,7 +70,10 @@ struct SavedView: View {
         .onAppear {
             stage?.show(nil)
             stage?.allTrips = library.trips
+            refreshIfStale()
         }
+        // Coming back to the app on this tab counts as opening it.
+        .onChange(of: scenePhase) { if scenePhase == .active { refreshIfStale() } }
         .onChange(of: library.trips) { stage?.allTrips = library.trips }
     }
 
@@ -190,9 +193,19 @@ struct SavedView: View {
         if library.isRefreshing { return "Checking prices…" }
         let dates = library.upcoming.compactMap(\.lastChecked)
         guard let oldest = dates.min(), dates.count == library.upcoming.count else {
-            return "Pull down to check current prices"
+            return "Checking prices soon"
         }
-        return "Prices checked \(oldest.formatted(.relative(presentation: .named))) · pull to refresh"
+        return "Prices checked \(oldest.formatted(.relative(presentation: .named)))"
+    }
+
+    /// Opening Trips checks prices that are more than 15 minutes old.
+    /// (Pull to refresh went away: pulling down at the top moves the panel.)
+    private func refreshIfStale() {
+        guard !library.isRefreshing else { return }
+        let watched = library.upcoming.filter { !$0.isBooked }
+        let stale = watched.contains { ($0.lastChecked ?? .distantPast) < Date(timeIntervalSinceNow: -15 * 60) }
+        guard stale else { return }
+        Task { _ = await library.refreshPrices() }
     }
 }
 
