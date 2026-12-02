@@ -37,8 +37,8 @@ struct FlightCard: View {
             if let badge { badge.padding(.leading, BigRowMetrics.dividerInset).padding(.top, 10) }
 
             BigRow(topLeading: topLine,
-                   from: BigRowMetrics.city(flight.origin),
-                   to: BigRowMetrics.city(flight.destination)) {
+                   from: BigRowMetrics.city(flight.origin ?? ""),
+                   to: BigRowMetrics.city(flight.destination ?? "")) {
                 RowAirlineTile(codes: chipCodes)
             } topTrailing: {
                 if showPrice {
@@ -55,9 +55,9 @@ struct FlightCard: View {
                 }
             } bottom: {
                 HStack(spacing: 8) {
-                    DepartArriveLine(origin: flight.origin,
+                    DepartArriveLine(origin: flight.origin ?? "",
                                      departure: flight.departure?.timeString ?? "",
-                                     destination: flight.destination,
+                                     destination: flight.destination ?? "",
                                      arrival: flight.arrival?.timeString ?? "",
                                      dayOffset: flight.arrivalDayOffset)
                     Spacer(minLength: 4)
