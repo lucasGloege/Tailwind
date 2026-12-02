@@ -63,6 +63,9 @@ struct SavedView: View {
         .refreshable { await library.refreshPrices() }
         .animation(Theme.spring, value: library.trips)
         .navigationTitle("Trips")
+        // Panel-sized title in the content instead of the bar's large one,
+        // which left a tall empty band at the panel's low height.
+        .toolbarVisibility(.hidden, for: .navigationBar)
         .onAppear {
             stage?.show(nil)
             stage?.allTrips = library.trips
@@ -105,6 +108,9 @@ struct SavedView: View {
     private var summary: some View {
         let cheaper = library.watching.filter { ($0.priceChange ?? 0) < 0 }.count
         return VStack(alignment: .leading, spacing: 8) {
+          Text("Trips")
+            .font(.title2.weight(.semibold))
+            .padding(.top, 4)
           HStack(spacing: 16) {
             Text("\(Text("\(library.watching.count)").foregroundStyle(.primary).fontWeight(.medium)) watching")
             if !library.booked.isEmpty {
