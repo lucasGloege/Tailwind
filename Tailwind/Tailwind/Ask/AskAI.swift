@@ -194,7 +194,10 @@ enum AskAI {
         Reply in one to three short sentences, casual and clear. Mention where to and when. \
         Don't say "for 1 traveler". Don't give examples of other trips. \
         Use only the facts you are given. Never make up prices, times, airlines, dates, rules or advice that isn't in the facts. \
-        Prices are totals for all travelers unless the facts say "each". No emoji, no lists.
+        Prices are totals for all travelers unless the facts say "each". No emoji, no lists. \
+        Don't open with "Hey" or any greeting. Don't call prices expensive, pricey or cheap; give the numbers. \
+        The trip goes from the place in "Trip:" to the destination; never swap them. Airline names are airlines, not places. \
+        Use the options' dates exactly as written.
         """
         let session = makeSession(instructions: instructions)
         let prompt = "Traveler said: \(message)\n\nFacts:\n\(facts)\n\nWrite the reply."

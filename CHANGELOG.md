@@ -26,6 +26,13 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Removed the Sunday digest, booking nudge, Compare screen and Fastest sort
 - Ask understands towns with no airport, arrival and departure times, and
   dates like "December 10–14", and no longer invents places or travelers
+- Ask reads dates the way people say them: "out the 20th, back the 23rd",
+  "next Friday", "next month", MLK weekend, weekends that leave Friday or
+  Saturday, "fly home in the evening". Trips are round trips unless you
+  say one way, and stays over 30 nights are capped with a note
+- Ask says when a date isn't on sale yet, and tells "Google didn't answer"
+  apart from "no flights" and "none at those times"
+- Paris and Tokyo search all their airports
 
 ## 2.5 — Map-first (build 4, Nov 30 2026)
 

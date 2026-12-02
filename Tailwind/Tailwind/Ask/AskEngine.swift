@@ -36,6 +36,9 @@ final class AskEngine {
     var openRequest: TripOption?
 
     private var plan: TripPlan?
+    /// What TripReader found that the plan has no field for (weekend
+    /// departure days, flying home in the evening, a capped stay).
+    private var reading = TripReading()
     private var lastOptions: [TripOption] = []
 
     private var prefs: UserSettings { UserPrefs.shared.settings }
@@ -43,6 +46,7 @@ final class AskEngine {
     func reset() {
         messages = []
         plan = nil
+        reading = TripReading()
         lastOptions = []
         progress = nil
     }
@@ -91,7 +95,18 @@ final class AskEngine {
             say(await AskAI.reply(to: text, facts: facts) ?? "I can find flights or give you a price ballpark. Where are you thinking of going?")
 
         case .findFlights, .ballpark:
-            let checked = grounded(next, message: text, previous: plan)
+            let read = TripReader.read(text)
+            let newTrip = plan == nil || (plan?.destination != next.destination && !next.destination.isEmpty)
+            let checked = grounded(next, message: text, previous: plan, reading: read)
+            if newTrip {
+                reading = read
+            } else {
+                // A follow-up keeps what it doesn't change.
+                reading.weekdays = read.weekdays
+                if read.returnAfter != nil { reading.returnAfter = read.returnAfter }
+                if read.hasDates { reading.holiday = read.holiday }
+                reading.cappedFrom = read.cappedFrom
+            }
             plan = checked
             await run(checked, message: text)
         }
@@ -111,7 +126,8 @@ final class AskEngine {
     // MARK: Search
 
     private func run(_ plan: TripPlan, message: String) async {
-        let notice = Self.notice(for: message)
+        var plan = plan
+        var notice = Self.notice(for: message)
         guard !plan.destination.isEmpty else {
             say(notice + "Where do you want to go? Name a city or a country and roughly when, and I'll look up flights.")
             return
@@ -141,6 +157,20 @@ final class AskEngine {
         var latest = Self.upcoming(LocalDate(plan.latestDeparture)) ?? (plan.earliestDeparture.isEmpty ? earliest.adding(days: 30) : earliest)
         if latest < earliest { latest = earliest }
         if earliest.days(until: latest) > 60 { latest = earliest.adding(days: 60) }
+
+        // Airlines sell about 11 months ahead; Google has nothing further out.
+        let lastOnSale = LocalDate(Date()).adding(days: 330)
+        if earliest > lastOnSale {
+            say(notice + "Flights for \(earliest.displayString) aren't on sale yet; airlines sell about 11 months ahead. Want to look at something before \(lastOnSale.shortString)?")
+            return
+        }
+        if latest > lastOnSale { latest = lastOnSale }
+        // "Arrive by Dec 10" when you leave on Dec 10 means that day, not the
+        // day before (it ruled out every flight).
+        if let by = LocalDate(plan.arriveBy), by <= earliest { plan.arriveBy = "" }
+        if let asked = reading.cappedFrom {
+            notice += "I can look at stays of up to \(TripReading.maxNights) nights, so this is \(TripReading.maxNights) instead of \(asked). "
+        }
         // "December 10 to 14" sometimes comes back as a departure window
         // ending on the return day: it's one fixed trip.
         if let back = returnDate, latest >= back { latest = earliest }
@@ -183,7 +213,9 @@ final class AskEngine {
             departAfterMinute: plan.departAfterHour >= 0 ? plan.departAfterHour * 60 : nil,
             arriveBeforeMinute: plan.arriveBeforeHour > 0 ? plan.arriveBeforeHour * 60 : nil,
             returnBeforeMinute: plan.returnBeforeHour > 0 ? plan.returnBeforeHour * 60 : nil,
+            returnAfterMinute: reading.returnAfter.map { $0 * 60 },
             arriveBy: Self.upcoming(LocalDate(plan.arriveBy)),
+            departWeekdays: reading.weekdays,
             busy: busy,
             holidays: holidays,
             limit: plan.intent == .ballpark ? 6 : PriceScanner.maxPairs
@@ -192,7 +224,8 @@ final class AskEngine {
         let originName = origin?.name ?? origins.joined(separator: "/")
         messages.append(AskMessage(role: .assistant, text: "", attachment: .plan(chips(plan, origin: originName, destination: destination.name,
                                                                                          earliest: earliest, latest: latest, nights: nights,
-                                                                                         usedCalendar: usedCalendar))))
+                                                                                         usedCalendar: usedCalendar,
+                                                                                         returnAfter: nights == nil ? nil : reading.returnAfter))))
         guard !pairs.isEmpty else {
             say(usedCalendar ? "Your calendar doesn't leave a gap for that trip. Want to try other dates?"
                 : "I couldn't fit that trip into those dates. Try a wider range, or tell me exactly when you leave and come back.")
@@ -202,11 +235,16 @@ final class AskEngine {
         let results = await PriceScanner.search(request, pairs: pairs) { [weak self] done, total in
             self?.progress = (done, total)
         }
-        guard !results.isEmpty, results.contains(where: { !$0.flights.isEmpty }) else {
-            let timed = request.departAfterMinute != nil || request.arriveBeforeMinute != nil || request.returnBeforeMinute != nil
-            say(notice + (timed
-                ? "Nothing fits those times to \(destination.name). Want me to loosen the times?"
-                : "I couldn't find flights to \(destination.name) on those dates. Google may be busy; try again in a moment, or change the dates."))
+        guard results.contains(where: { !$0.flights.isEmpty }) else {
+            // Tell apart Google not answering, no flights at all, and
+            // flights that just don't fit the times asked for.
+            if results.isEmpty {
+                say(notice + "Google Flights didn't answer just now. Try again in a moment.")
+            } else if results.allSatisfy({ $0.found == 0 }) {
+                say(notice + "Google Flights shows no flights to \(destination.name) on those dates. Want to try other dates?")
+            } else {
+                say(notice + "There are flights to \(destination.name), but none at the times you asked for. Want me to loosen the times?")
+            }
             return
         }
         let place = destination.note.map { $0 + "\n" } ?? ""
@@ -217,7 +255,7 @@ final class AskEngine {
                 say("I couldn't get prices for that. Try again in a moment.")
                 return
             }
-            let facts = place + ballparkFacts(picture, origin: originName, destination: destination.name, travelers: travelers, oneWay: nights == nil)
+            let facts = place + reading.holidayLine + ballparkFacts(picture, origin: originName, destination: destination.name, travelers: travelers, oneWay: nights == nil)
             let text = await AskAI.reply(to: message, facts: facts)
                 ?? "Fares run about \(Format.price(picture.low, currency: picture.currency))–\(Format.price(picture.high, currency: picture.currency))."
             messages.append(AskMessage(role: .assistant, text: notice + text + " Want me to find specific flights?",
@@ -231,7 +269,10 @@ final class AskEngine {
                 return
             }
             lastOptions = options
-            let facts = place + optionFacts(options, pairs: pairs, searched: results.count, usedCalendar: usedCalendar, travelers: travelers)
+            let facts = place + reading.holidayLine
+                + tripLine(origin: originName, destination: destination.name, oneWay: nights == nil, travelers: travelers)
+                + timeLines(request)
+                + optionFacts(options, pairs: pairs, searched: results.count, usedCalendar: usedCalendar, travelers: travelers)
             let text = await AskAI.reply(to: message, facts: facts)
                 ?? "Here are the cheapest trips I found."
             messages.append(AskMessage(role: .assistant, text: notice + text + " Want me to save one?", attachment: .options(options)))
@@ -247,7 +288,7 @@ final class AskEngine {
     /// Drops a destination or dates the traveler never mentioned. The small
     /// on-device model tends to fill blanks with something plausible
     /// ("JFK" for "where should I go?", all of December for no dates).
-    private func grounded(_ plan: TripPlan, message: String, previous: TripPlan?) -> TripPlan {
+    private func grounded(_ plan: TripPlan, message: String, previous: TripPlan?, reading read: TripReading) -> TripPlan {
         var p = plan
         let carried = previous?.destination == p.destination && previous?.destination.isEmpty == false
         if !p.destination.isEmpty && !carried && !Self.mentions(p.destination, in: message) {
@@ -269,6 +310,45 @@ final class AskEngine {
             p.adults = 1
             p.children = 0
         }
+
+        // Dates and trip shape read from the message itself win over the
+        // model's (see TripReader).
+        if let out = read.earliest {
+            p.earliestDeparture = out.iso
+            p.latestDeparture = (read.latest ?? out).iso
+            p.returnDate = read.back?.iso ?? ""
+        }
+        if let n = read.nights {
+            p.minNights = n.lowerBound
+            p.maxNights = n.upperBound
+        } else if read.back != nil || (newTrip && read.hasDates) {
+            // A fixed day back, or no stay said: the model's stay was made up
+            // (30 nights for "the summer").
+            p.minNights = 0
+            p.maxNights = 0
+        }
+        if let oneWay = read.oneWay {
+            p.oneWay = oneWay
+        } else if newTrip {
+            // Nobody said one way: a trip comes back.
+            p.oneWay = false
+        } else if let previous {
+            p.oneWay = previous.oneWay
+        }
+        if let h = read.departAfter { p.departAfterHour = h }
+        if let h = read.arriveBefore {
+            p.arriveBeforeHour = h
+            // "Land by noon" is a time on the day you leave, not a date.
+            p.arriveBy = ""
+        }
+        if let h = read.returnBefore { p.returnBeforeHour = h }
+        if read.returnAfter != nil {
+            // "Fly home in the evening": the model tends to turn it into a
+            // limit on the way out, or a "before" on the way home.
+            if read.returnBefore == nil { p.returnBeforeHour = -1 }
+            if read.departAfter == nil { p.departAfterHour = -1 }
+        }
+        if read.nonstop { p.nonstopOnly = true }
         return p
     }
 
@@ -347,7 +427,7 @@ final class AskEngine {
         if usedCalendar { lines.append("Dates and times were planned around the traveler's calendar.") }
         for (i, o) in options.enumerated() {
             guard let out = o.outbound else { continue }
-            var s = "Option \(i + 1): \(Format.airlines(out)), leaves \(out.origin ?? "") \(out.departure?.date.displayString ?? "") at \(out.departure?.timeString ?? ""), "
+            var s = "Option \(i + 1): \(Self.airlineName(out)), leaves \(out.origin ?? "") \(out.departure?.date.displayString ?? "") at \(out.departure?.timeString ?? ""), "
             s += "\(Format.stopsShort(out)), \(Format.duration(out.durationMinutes))"
             if let back = o.returnFlight {
                 s += "; returns \(back.departure?.date.displayString ?? "") at \(back.departure?.timeString ?? ""), \(Format.stopsShort(back))"
@@ -361,6 +441,26 @@ final class AskEngine {
             lines.append(s)
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Full airline names: "Alaska" alone read as a place ("Boston to Alaska").
+    private static func airlineName(_ flight: Flight) -> String {
+        if let code = flight.primaryAirlineCode ?? flight.legs.first?.airlineCode { return AirlineBrand.name(for: code) }
+        return Format.airlines(flight)
+    }
+
+    private func tripLine(origin: String, destination: String, oneWay: Bool, travelers: Int) -> String {
+        "Trip: from \(origin) to \(destination), \(oneWay ? "one way" : "round trip")\(travelers > 1 ? ", \(travelers) travelers" : "").\n"
+    }
+
+    /// The times asked for, stated as met, so the reply doesn't guess.
+    private func timeLines(_ r: PriceScanner.Request) -> String {
+        var lines: [String] = []
+        if let m = r.departAfterMinute { lines.append("Every option leaves after \(Self.hourText(m / 60)).") }
+        if let m = r.arriveBeforeMinute { lines.append("Every option lands by \(Self.hourText(m / 60)) the same day.") }
+        if r.nights != nil, let m = r.returnBeforeMinute { lines.append("Every flight home leaves before \(Self.hourText(m / 60)).") }
+        if r.nights != nil, let m = r.returnAfterMinute { lines.append("Every flight home leaves after \(Self.hourText(m / 60)).") }
+        return lines.map { $0 + "\n" }.joined()
     }
 
     private func ballparkFacts(_ b: Ballpark, origin: String, destination: String, travelers: Int, oneWay: Bool) -> String {
@@ -385,7 +485,7 @@ final class AskEngine {
     }
 
     private func chips(_ plan: TripPlan, origin: String, destination: String, earliest: LocalDate, latest: LocalDate,
-                       nights: ClosedRange<Int>?, usedCalendar: Bool) -> [String] {
+                       nights: ClosedRange<Int>?, usedCalendar: Bool, returnAfter: Int?) -> [String] {
         var c = ["\(origin) → \(destination)"]
         c.append(earliest == latest ? earliest.displayString : "\(earliest.shortString) – \(latest.shortString)")
         if let n = nights {
@@ -401,6 +501,7 @@ final class AskEngine {
         if let by = LocalDate(plan.arriveBy) { c.append("Arrive by \(by.shortString)") }
         if plan.arriveBeforeHour > 0 { c.append("Land by \(Self.hourText(plan.arriveBeforeHour))") }
         if plan.returnBeforeHour > 0, nights != nil { c.append("Home flight before \(Self.hourText(plan.returnBeforeHour))") }
+        if let h = returnAfter { c.append("Home flight after \(Self.hourText(h))") }
         if plan.nonstopOnly { c.append("Nonstop") }
         if usedCalendar { c.append("Around your calendar") }
         if plan.intent == .ballpark { c.append("Ballpark") }

@@ -66,7 +66,11 @@ enum PriceScanner {
         var arriveBeforeMinute: Int?
         /// The flight home leaves before this time ("the morning").
         var returnBeforeMinute: Int?
+        /// The flight home leaves after this time ("in the evening").
+        var returnAfterMinute: Int?
         var arriveBy: LocalDate?
+        /// Days a departure may fall on (1 = Sunday … 7 = Saturday), for weekends.
+        var departWeekdays: Set<Int>?
         var busy: [BusyBlock]
         var holidays: [Holiday]
         var limit: Int
@@ -79,6 +83,9 @@ enum PriceScanner {
         var departures = (0...span).map { r.earliest.adding(days: $0) }
         if let arriveBy = r.arriveBy {
             departures = departures.filter { $0.days(until: arriveBy) >= 1 }
+        }
+        if let days = r.departWeekdays {
+            departures = departures.filter { days.contains($0.weekday) }
         }
         guard !departures.isEmpty else { return [] }
 
@@ -165,6 +172,9 @@ enum PriceScanner {
         if let before = r.returnBeforeMinute, p.back != nil {
             p.returnWindow.departBefore = min(p.returnWindow.departBefore ?? before, before)
         }
+        if let after = r.returnAfterMinute, p.back != nil {
+            p.returnWindow.departAfter = max(p.returnWindow.departAfter ?? after, after)
+        }
         return p
     }
 
@@ -174,6 +184,8 @@ enum PriceScanner {
         var pair: DatePair
         var query: FlightQuery
         var flights: [Flight]
+        /// Flights Google returned before the times asked for were applied.
+        var found: Int
     }
 
     /// Searches each pair (three at a time) and reports progress.
@@ -199,13 +211,17 @@ enum PriceScanner {
                 // Runs on the main actor; the search itself happens inside the
                     // FlightSearchClient actor, so three still run at once.
                 group.addTask { @MainActor in
-                    guard let found = try? await flightClient.searchOutbound(query) else { return nil }
+                    // Searched without the time window, so "nothing at those
+                    // times" can be told apart from "no flights at all".
+                    var open = query
+                    open.outboundWindow = TimeWindow()
+                    guard let found = try? await flightClient.searchOutbound(open) else { return nil }
                     // "Land by 5 pm" means that day, not 9 am the next morning.
                     let sameDay = r.arriveBeforeMinute != nil
                     let flights = found.cheapestFirst.filter {
                         pair.outboundWindow.allows($0) && $0.price != nil && (!sameDay || $0.arrivalDayOffset == 0)
                     }
-                    return PairResult(pair: pair, query: query, flights: flights)
+                    return PairResult(pair: pair, query: query, flights: flights, found: found.flights.count)
                 }
             }
             for _ in 0..<3 { addNext() }
