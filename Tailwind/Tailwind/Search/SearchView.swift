@@ -10,7 +10,6 @@ struct SearchView: View {
     @Environment(UserPrefs.self) private var prefs
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.mapStage) private var stage
-    @Environment(\.panelDetent) private var panelDetent
     @Environment(\.requestPanelDetent) private var requestPanel
 
     /// Two columns on wide screens (iPhone Duo open).
@@ -48,13 +47,11 @@ struct SearchView: View {
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     composer
-                    // The full list waits until you pull the panel up.
-                    if panelDetent == .high {
-                        board.padding(.top, 8)
-                            .transition(.opacity)
-                    }
+                    // Always there, just below the fold at the low height,
+                    // so pulling the panel up reveals it as you drag
+                    // (it used to pop in only once the panel snapped).
+                    board.padding(.top, 8)
                 }
-                .animation(Theme.spring, value: panelDetent)
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.bottom, 32)
             }
@@ -173,31 +170,7 @@ struct SearchView: View {
             .buttonStyle(PressableStyle(scale: 0.98))
             .accessibilityLabel("Flying from \(model.from?.codes.joined(separator: ", ") ?? "not set")")
 
-            if panelDetent != .high && !boardRows.isEmpty {
-                quickRoutes
-            }
         }
-    }
-
-    /// Your last few routes as quiet chips: one tap fills everything in.
-    private var quickRoutes: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(boardRows.prefix(3), id: \.id) { row in
-                    Button(action: row.open) {
-                        Text("\(row.origin) → \(row.destination)")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .pill(height: 36)
-                            .background(Theme.card, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
-                    }
-                    .buttonStyle(PressableStyle())
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
     }
 
     // MARK: Step 2: When?
