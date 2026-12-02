@@ -297,6 +297,15 @@ enum TripReader {
             .replacingOccurrences(of: "—", with: "-")
             .replacingOccurrences(of: "’", with: "'")
         s = s.replacingOccurrences(of: #"(\d)(?:st|nd|rd|th)\b"#, with: "$1", options: .regularExpression)
+        // Spanish months ("Vuelos a Cancún en febrero").
+        let spanish = ["enero": "january", "febrero": "february", "marzo": "march", "abril": "april", "mayo": "may", "junio": "june",
+                       "julio": "july", "agosto": "august", "septiembre": "september", "setiembre": "september",
+                       "octubre": "october", "noviembre": "november", "diciembre": "december"]
+        for (word, month) in spanish {
+            s = s.replacingOccurrences(of: #"\b\#(word)\b"#, with: month, options: .regularExpression)
+        }
+        s = s.replacingOccurrences(of: #"\ben (january|february|march|april|may|june|july|august|september|october|november|december)\b"#,
+                                   with: "in $1", options: .regularExpression)
         for (word, n) in numbers {
             s = s.replacingOccurrences(of: #"\b\#(word)\b"#, with: String(n), options: .regularExpression)
         }

@@ -61,6 +61,16 @@ final class AskEngine {
             progress = nil
         }
 
+        // Hello and thanks need no model and no search.
+        if Self.says(#"^\W*(hi|hey|hello|hiya|yo|sup|howdy|good (morning|afternoon|evening))( there)?\b[\s!.?]*$"#, in: text) {
+            say("Hi! Tell me where you want to go and roughly when, like \"Tokyo in April\" or \"Denver Jan 9 to 11\", and I'll find flights or a price ballpark.")
+            return
+        }
+        if Self.says(#"^\W*(thanks|thank you|thx|ty|cheers|appreciate it)\b[\w\s!.,]*$"#, in: text), text.count < 40 {
+            say("Anytime. Want to look at another trip?")
+            return
+        }
+
         guard AskAI.isAvailable else {
             say(AskAI.unavailableReason ?? "Apple Intelligence isn't available right now.")
             return
@@ -86,6 +96,14 @@ final class AskEngine {
         }
         if next.intent == .openOption, !Self.says(#"\b(show|open|see|details|look at|view|pull up)\b"#, in: text) {
             next.intent = .findFlights
+        }
+
+        // "Do I need a visa for Japan?": say what Ask can't do and offer
+        // flights, instead of a made-up answer or a search nobody asked for.
+        if Self.asksForInfo(text), !TripReader.read(text).hasDates {
+            let place = next.destination.isEmpty || !Self.mentions(next.destination, in: text) ? "" : " to \(next.destination)"
+            say(Self.notice(for: text) + "Want me to look at flights\(place)? Tell me roughly when.")
+            return
         }
 
         switch next.intent {
@@ -408,7 +426,10 @@ final class AskEngine {
                          "atl": "atlanta", "chi": "chicago"]
         let words = text.components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
         for word in words { if let long = nicknames[word] { text += " " + long } }
-        let skip: Set<String> = ["usa", "the", "city", "island", "islands", "airport", "international", "north", "south", "east", "west", "new"]
+        let skip: Set<String> = ["usa", "the", "city", "island", "islands", "airport", "international", "north", "south", "east", "west", "new",
+                                 // Not places: "somewhere warm" came back as "Warm location".
+                                 "warm", "sunny", "hot", "cold", "nice", "cheap", "somewhere", "anywhere", "location", "place",
+                                 "destination", "beach", "beaches", "tropical", "fun", "far", "away"]
         // A typo still counts ("Pheonix" for Phoenix).
         let close = { (want: String) -> Bool in
             let limit = want.count >= 7 ? 2 : (want.count >= 5 ? 1 : 0)
@@ -467,7 +488,26 @@ final class AskEngine {
         if has(["book me", "book it", "book a", "book the", "can you book"]) {
             return "I can't book for you, but you can book any option on Google Flights. "
         }
+        if let topic = infoTopic(text) {
+            return "I can't help with \(topic), just flights. "
+        }
         return ""
+    }
+
+    /// Questions about the trip that aren't flights.
+    private static func infoTopic(_ text: String) -> String? {
+        let topics: [(pattern: String, name: String)] = [
+            (#"\b(visa|visas|passport|passports|entry requirements?)\b"#, "visas or entry rules"),
+            (#"\b(weather|temperature|rain|snow|climate)\b"#, "weather"),
+            (#"\b(vaccine|vaccines|covid|shots)\b"#, "health rules"),
+            (#"\b(restaurant|restaurants|things to do|sightseeing|tours?)\b"#, "things to do there"),
+            (#"\b(currency|exchange rate)\b"#, "money questions"),
+        ]
+        return topics.first { text.range(of: $0.pattern, options: [.regularExpression, .caseInsensitive]) != nil }?.name
+    }
+
+    private static func asksForInfo(_ text: String) -> Bool {
+        infoTopic(text) != nil && !says(#"\b(flight|flights|fly|flying|ticket|tickets|fare|fares)\b"#, in: text)
     }
 
     private static func hourText(_ h: Int) -> String {
@@ -601,6 +641,7 @@ enum DateCues {
         "today", "tomorrow", "tonight", "weekend", "week", "weeks", "month", "months", "next", "this", "soon",
         "spring", "summer", "fall", "autumn", "winter", "christmas", "thanksgiving", "easter", "holiday", "holidays",
         "break", "night", "nights", "day", "days", "anytime", "whenever",
+        "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
     ]
 
     static func mentioned(in message: String) -> Bool {

@@ -40,6 +40,9 @@ Flights, built in SwiftUI with no server. TestFlight only.
   moves the trip for "a day later", understands typos and short names
   (Pheonix, NYC), only saves when you ask it to, and tells you when a
   place is a drive rather than a flight
+- Ask says hi back, says when a question isn't about flights (visas,
+  weather), doesn't turn "somewhere warm" into a place, and reads Spanish
+  months
 
 ## 2.5 — Map-first (build 4, Nov 30 2026)
 
