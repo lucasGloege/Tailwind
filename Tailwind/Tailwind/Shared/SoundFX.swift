@@ -7,23 +7,42 @@ enum SoundFX: String {
     case chime, tear, ding
 
     private static var players: [SoundFX: AVAudioPlayer] = [:]
-    private static var sessionReady = false
+    private static var warming = false
+
+    /// Sets up the audio session and loads the sounds off the main thread,
+    /// once, at launch. Doing it on the first play blocked the main thread
+    /// (AVAudioSession warns about it) and made the first sound late.
+    static func warmUp() {
+        guard UserPrefs.shared.settings.soundEffects, !warming, players.isEmpty else { return }
+        warming = true
+        let names = [SoundFX.chime, .tear, .ding].map(\.rawValue)
+        Task.detached(priority: .utility) {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, options: [.mixWithOthers])
+            try? session.setActive(true)
+            var loaded: [String: AVAudioPlayer] = [:]
+            for name in names {
+                guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+                      let player = try? AVAudioPlayer(contentsOf: url) else { continue }
+                player.prepareToPlay()
+                loaded[name] = player
+            }
+            let ready = loaded
+            await MainActor.run {
+                for (name, player) in ready {
+                    if let fx = SoundFX(rawValue: name) { players[fx] = player }
+                }
+                warming = false
+            }
+        }
+    }
 
     func play(volume: Float = 0.7) {
         guard UserPrefs.shared.settings.soundEffects else { return }
-        if !Self.sessionReady {
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-            Self.sessionReady = true
-        }
-        let player: AVAudioPlayer
-        if let cached = Self.players[self] {
-            player = cached
-        } else {
-            guard let url = Bundle.main.url(forResource: rawValue, withExtension: "wav"),
-                  let made = try? AVAudioPlayer(contentsOf: url) else { return }
-            made.prepareToPlay()
-            Self.players[self] = made
-            player = made
+        // Not loaded yet (sounds just turned on): load now, play next time.
+        guard let player = Self.players[self] else {
+            Self.warmUp()
+            return
         }
         player.volume = volume
         player.currentTime = 0

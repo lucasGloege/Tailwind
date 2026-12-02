@@ -67,16 +67,21 @@ struct MapScreen<Panel: View>: View {
         // It follows the panel's resting height, not the live drag: resizing
         // the map on every frame made it jitter. Its bottom edge always
         // reaches the screen's, so nothing opens up while you drag.
+        // Its size never changes, only where it sits: resizing a map while
+        // it animates makes Metal drop frames ("Failed to acquire drawable").
         let shift = min(base, height(.medium, in: geo)) + geo.safeAreaInsets.bottom
+        let maxShift = height(.medium, in: geo) + geo.safeAreaInsets.bottom
         let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        let mapHeight = screen + maxShift
+        let offset = -(shift + maxShift) / 2
         return ZStack(alignment: .bottom) {
             Color.clear
                 .overlay(alignment: .top) {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
-                        .safeAreaPadding(.top, shift + geo.safeAreaInsets.top)
-                        .safeAreaPadding(.bottom, shift)
-                        .frame(height: screen + shift)
-                        .offset(y: -shift)
+                        .safeAreaPadding(.top, geo.safeAreaInsets.top - offset)
+                        .safeAreaPadding(.bottom, (shift + maxShift) / 2)
+                        .frame(height: mapHeight)
+                        .offset(y: offset)
                         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: shift)
                 }
                 .ignoresSafeArea()

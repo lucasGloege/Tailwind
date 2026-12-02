@@ -120,6 +120,7 @@ struct RootView: View {
         .onAppear {
             applyHomeAirport()
             WidgetBridge.publish(library.upcoming)
+            SoundFX.warmUp()
         }
         .onOpenURL { deepLink.handle($0) }
         .onChange(of: tab) { if tab == .saved { library.clearUnseen() } }
