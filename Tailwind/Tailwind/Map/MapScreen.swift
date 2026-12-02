@@ -44,16 +44,15 @@ struct MapScreen<Panel: View>: View {
     }
 
     private func compact(_ geo: GeometryProxy) -> some View {
-        let base = height(detent, in: geo)
         // The map fills the screen and never changes size or position:
         // resizing or sliding a live map while the panel animates starved
         // Metal of drawables (frozen, half-black map, and a Metal assert in
-        // debug builds). The panel only changes the map's safe area, which
-        // fitted rects (short routes) respect, and a focus offset, which the
-        // map uses to aim camera views (long routes on the globe, a lone
-        // origin) above the panel instead of behind it. It follows the
-        // panel's resting height, not the live drag.
-        let shift = min(base, height(.medium, in: geo)) + geo.safeAreaInsets.bottom
+        // debug builds). Routes are framed above a half-height panel, through
+        // the map's safe area (fitted rects) and a focus offset (camera views:
+        // long routes on the globe, a lone origin). Like Flighty, that framing
+        // stays put when the panel moves: lower it and the route gets room
+        // below, raise it and the panel slides over the map.
+        let shift = height(.medium, in: geo) + geo.safeAreaInsets.bottom
         let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
         let focus = (shift - geo.safeAreaInsets.top) / 2 / max(screen, 1)
         return ZStack(alignment: .bottom) {

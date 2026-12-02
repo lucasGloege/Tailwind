@@ -5,6 +5,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- The map holds still when you move the panel, like Flighty: the route is
+  framed once and the panel slides over it
 - Search opens calm: just "Where to?", where you fly from, and a few recent
   routes. Dates appear after a destination, Search after the dates
 - Your home airports are searched together (SFO + SJC), and any city or
