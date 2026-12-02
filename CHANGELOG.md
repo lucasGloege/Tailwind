@@ -5,6 +5,10 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- Nothing yet
+
+## 3.0 — Calm (build 5, Dec 2 2026)
+
 - The map holds still when you move the panel, like Flighty: the route is
   framed once and the panel slides over it
 - Search opens calm: just "Where to?", where you fly from, and a few recent
