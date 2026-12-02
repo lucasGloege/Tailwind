@@ -39,7 +39,7 @@ struct FlightCard: View {
             BigRow(topLeading: topLine,
                    from: BigRowMetrics.city(flight.origin),
                    to: BigRowMetrics.city(flight.destination)) {
-                AirlineTile(codes: chipCodes)
+                RowAirlineTile(codes: chipCodes)
             } topTrailing: {
                 if showPrice {
                     Text(Format.price(flight.price, currency: flight.currency))

@@ -63,7 +63,7 @@ enum BigRowMetrics {
 }
 
 /// The airline's logo tile, big. Two airlines split it diagonally.
-struct AirlineTile: View {
+struct RowAirlineTile: View {
     let codes: [String]
     var body: some View { LiveryChip(codes: codes, size: 52) }
 }

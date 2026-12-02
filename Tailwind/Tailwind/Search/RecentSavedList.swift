@@ -59,7 +59,7 @@ struct RecentSavedList: View {
                from: BigRowMetrics.city(row.origin),
                to: BigRowMetrics.city(row.destination)) {
             if let airline = row.airline {
-                AirlineTile(codes: [airline])
+                RowAirlineTile(codes: [airline])
             } else {
                 SymbolTile(systemName: "clock.arrow.circlepath")
             }
