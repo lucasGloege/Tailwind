@@ -239,12 +239,15 @@ enum PriceScanner {
     /// picks a return for each (one more search per option).
     static func options(from results: [PairResult], preference: AirlinePreference, count: Int = 3) async -> [TripOption] {
         // Cheapest flight per date pair, ranked with your airline preference.
-        let candidates = results.compactMap { r -> (PairResult, Flight)? in
-            guard let best = r.flights.rankedCheapest(with: preference).first?.flight else { return nil }
-            return (r, best)
+        // With fewer pairs than options (fixed dates), the next cheapest
+        // flights on the same dates fill the rest.
+        let ranked: [(PairResult, [Flight])] = results.map { r in (r, r.flights.rankedCheapest(with: preference).map(\.flight)) }
+        var candidates: [(PairResult, Flight)] = []
+        for depth in 0..<5 where candidates.count < count {
+            let layer = ranked.compactMap { entry -> (PairResult, Flight)? in depth < entry.1.count ? (entry.0, entry.1[depth]) : nil }
+                .sorted { ($0.1.price ?? .infinity) < ($1.1.price ?? .infinity) }
+            candidates += layer.prefix(count - candidates.count)
         }
-        .sorted { ($0.1.price ?? .infinity) < ($1.1.price ?? .infinity) }
-        .prefix(count)
 
         var options: [TripOption] = []
         for (result, outbound) in candidates {
