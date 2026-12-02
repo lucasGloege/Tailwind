@@ -105,10 +105,25 @@ enum PlaceResolver {
     }
 
     private static func nearestAirports(to text: String) async -> Place? {
-        guard let request = MKGeocodingRequest(addressString: text),
-              let item = try? await request.mapItems.first else { return nil }
-        let town = item.name ?? text.split(separator: ",").first.map(String.init) ?? text
-        return near(item.location.coordinate, name: town)
+        // Named as typed ("Disneyland", not the map's "Disneyland Dr").
+        let typed = text.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? text
+        // Towns and addresses first; then the map's search, which also
+        // knows lakes, parks and landmarks (the geocoder found no "Lake
+        // Tahoe"). Places before businesses: a nearby shop called "Banff"
+        // shouldn't win over the town.
+        if let request = MKGeocodingRequest(addressString: text),
+           let item = try? await request.mapItems.first {
+            return near(item.location.coordinate, name: typed)
+        }
+        for types in [MKLocalSearch.ResultType.address, .pointOfInterest] {
+            let search = MKLocalSearch.Request()
+            search.naturalLanguageQuery = text
+            search.resultTypes = types
+            if let item = try? await MKLocalSearch(request: search).start().mapItems.first {
+                return near(item.location.coordinate, name: typed)
+            }
+        }
+        return nil
     }
 
     /// The airports people fly into to reach a spot on the map. `nil` when
