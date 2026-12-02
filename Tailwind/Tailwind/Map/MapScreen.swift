@@ -148,9 +148,13 @@ struct MapScreen<Panel: View>: View {
 
 /// Lets a screen in the panel move it: Search drops to its low height for
 /// "Where to?" and rises once there's a trip to show.
-struct PanelRequest {
+struct PanelRequest: Equatable {
     let move: (PanelDetent) -> Void
     func callAsFunction(_ detent: PanelDetent) { move(detent) }
+    /// Always equal: the panel rebuilds this every frame of a drag, and a
+    /// "changed" environment value re-rendered every screen reading it
+    /// (all of Search) on each frame.
+    static func == (lhs: PanelRequest, rhs: PanelRequest) -> Bool { true }
 }
 
 extension EnvironmentValues {
@@ -254,12 +258,21 @@ private struct PanelSheet<Content: View>: View {
             UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
                 .fill(Theme.background)
                 .padding(.bottom, -heights.high)
-                .shadow(color: .black.opacity(0.45), radius: 18, y: -2)
+        }
+        // A soft edge drawn as a gradient strip: a real shadow on a shape
+        // this size had to be re-rendered offscreen every frame it moved.
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 24)
+                .offset(y: -24)
+                .allowsHitTesting(false)
         }
         .offset(y: heights.high - current + settle)
         // Below full height (or when nothing scrolls) the whole panel drags;
         // otherwise only the handle does and the content scrolls.
-        .simultaneousGesture(dragGesture, including: panelOwnsContent ? .all : .subviews)
+        // High priority: once a finger moves, the drag wins and the button
+        // under it (like "From") doesn't fire on release.
+        .highPriorityGesture(dragGesture, including: panelOwnsContent ? .all : .subviews)
         .sensoryFeedback(.selection, trigger: detent)
     }
 
@@ -283,7 +296,9 @@ private struct PanelSheet<Content: View>: View {
     }
 
     private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 6)
+        // Global coordinates: the panel moves under the finger, so local
+        // ones shift every frame and made the drag jitter.
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .updating($drag) { value, state, _ in
                 // Sideways swipes (chips, carousels) don't move the panel.
                 let t = value.translation

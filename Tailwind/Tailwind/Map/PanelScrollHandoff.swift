@@ -4,7 +4,10 @@ import UIKit
 /// Lets the panel take over when you pull down on its content while the
 /// content is scrolled to the top (like Apple Maps' sheets): the list stops,
 /// the panel follows your finger, and letting go snaps it like a drag.
-struct PanelHandoff {
+struct PanelHandoff: Equatable {
+    /// Always equal, so rebuilding it each frame doesn't re-render readers.
+    static func == (lhs: PanelHandoff, rhs: PanelHandoff) -> Bool { true }
+
     var changed: (CGFloat) -> Void = { _ in }
     var ended: (_ translation: CGFloat, _ velocity: CGFloat) -> Void = { _, _ in }
     /// Whether the content is taller than the panel. If not, dragging it at
