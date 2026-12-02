@@ -73,21 +73,35 @@ enum PlaceResolver {
             }
         }
 
+        // Cities with several airports people mean together (Paris → CDG
+        // and ORY, Tokyo → HND and NRT).
+        let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
+        if let metro = Directory.metros.first(where: { fold($0.name) == fold(text) }) {
+            return Place(codes: metro.codes, name: metro.name)
+        }
+
         // City: every big airport in that city (London → LHR, LGW, …), or
         // the one airport named for it. Only exact city names: a loose match
         // turned "Cary" into Calvi.
-        let fold = { (s: String) in s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
         let wanted = fold(text)
         let matches = Directory.searchAirports(text, limit: 20).filter { airport in
-            guard airport.scheduled, let city = airport.city.map(fold) else { return false }
+            guard airport.scheduled, let city = airport.city.map({ fold(cityName($0)) }) else { return false }
             // "Raleigh" matches "Raleigh/Durham" too.
             return city == wanted || city.components(separatedBy: CharacterSet(charactersIn: "/-")).map { $0.trimmingCharacters(in: .whitespaces) }.contains(wanted)
         }
         let large = matches.filter { $0.size == .large }
         if let pick = (large.isEmpty ? Array(matches.prefix(1)) : Array(large.prefix(3))).nilIfEmpty {
-            return Place(codes: pick.map(\.code), name: pick[0].city ?? text)
+            return Place(codes: pick.map(\.code), name: pick[0].city.map(cityName) ?? text)
         }
         return nil
+    }
+
+    /// "Paris (Orly  Val-de-Marne)" → "Paris": the list puts the suburb in
+    /// brackets.
+    static func cityName(_ city: String) -> String {
+        guard let open = city.firstIndex(of: "(") else { return city }
+        let name = city[..<open].trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? city : name
     }
 
     private static func nearestAirports(to text: String) async -> Place? {
@@ -103,7 +117,7 @@ enum PlaceResolver {
     static func near(_ spot: CLLocationCoordinate2D, name town: String) -> Place? {
         let airports = Directory.airportsNear(latitude: spot.latitude, longitude: spot.longitude)
         guard let main = airports.first else { return nil }
-        let airportName = main.city ?? main.code
+        let airportName = main.city.map(cityName) ?? main.code
         // The town is the airport's city after all (a spelling the list
         // didn't have): no need to explain.
         if airportName.localizedCaseInsensitiveContains(town) {
