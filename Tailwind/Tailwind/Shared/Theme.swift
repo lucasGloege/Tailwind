@@ -234,31 +234,53 @@ struct CardDivider: View {
 
 // MARK: - Loading
 
-/// A shimmering placeholder card shown while flights load.
+/// A shimmering placeholder row shown while flights load, shaped like a
+/// BigRow (logo tile, flight-number line with price, "City to City",
+/// times line) so the results land where the placeholders were.
 struct SkeletonCard: View {
     @State private var phase: CGFloat = -1
 
     var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 7).frame(width: 28, height: 28)
-            VStack(alignment: .leading, spacing: 6) {
-                RoundedRectangle(cornerRadius: 4).frame(width: 150, height: 14)
-                RoundedRectangle(cornerRadius: 4).frame(width: 190, height: 10)
+        HStack(alignment: .center, spacing: 16) {
+            RoundedRectangle(cornerRadius: 52 * 0.26, style: .continuous)
+                .frame(width: 52, height: 52)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    RoundedRectangle(cornerRadius: 4).frame(width: 140, height: 12)
+                    Spacer(minLength: 8)
+                    RoundedRectangle(cornerRadius: 4).frame(width: 56, height: 16)
+                }
+                RoundedRectangle(cornerRadius: 5).frame(width: 230, height: 20)
+                RoundedRectangle(cornerRadius: 4).frame(width: 190, height: 12)
             }
-            Spacer()
-            RoundedRectangle(cornerRadius: 4).frame(width: 44, height: 16)
         }
         .foregroundStyle(Theme.raised)
-        .padding(16)
-        .card()
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .overlay {
             GeometryReader { geo in
                 LinearGradient(colors: [.clear, .white.opacity(0.06), .clear], startPoint: .leading, endPoint: .trailing)
                     .frame(width: geo.size.width * 0.6)
                     .offset(x: phase * geo.size.width)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .mask {
+                // Shine only on the shapes, not the gaps between them.
+                HStack(alignment: .center, spacing: 16) {
+                    RoundedRectangle(cornerRadius: 52 * 0.26, style: .continuous).frame(width: 52, height: 52)
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack {
+                            RoundedRectangle(cornerRadius: 4).frame(width: 140, height: 12)
+                            Spacer(minLength: 8)
+                            RoundedRectangle(cornerRadius: 4).frame(width: 56, height: 16)
+                        }
+                        RoundedRectangle(cornerRadius: 5).frame(width: 230, height: 20)
+                        RoundedRectangle(cornerRadius: 4).frame(width: 190, height: 12)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+        .accessibilityHidden(true)
         .onAppear {
             withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { phase = 1.4 }
         }

@@ -170,8 +170,13 @@ struct ResultsView: View {
     private var content: some View {
         switch state {
         case .loading:
-            VStack(spacing: 8) {
-                ForEach(0..<7, id: \.self) { _ in SkeletonCard() }
+            VStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { index in
+                    if index > 0 {
+                        Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, BigRowMetrics.dividerInset)
+                    }
+                    SkeletonCard()
+                }
             }
             .transition(.opacity)
 
