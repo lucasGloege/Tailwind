@@ -33,6 +33,9 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Ask says when a date isn't on sale yet, and tells "Google didn't answer"
   apart from "no flights" and "none at those times"
 - Paris and Tokyo search all their airports
+- Ask writes its own short answer instead of reading out a list, shows
+  up to three options even for fixed dates, and finds landmarks like Lake
+  Tahoe
 
 ## 2.5 — Map-first (build 4, Nov 30 2026)
 

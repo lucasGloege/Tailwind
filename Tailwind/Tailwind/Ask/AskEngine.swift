@@ -247,7 +247,7 @@ final class AskEngine {
             }
             return
         }
-        let place = destination.note.map { $0 + "\n" } ?? ""
+        let place = destination.note.map { $0 + " " } ?? ""
 
         let travelers = request.passengers.total
         if plan.intent == .ballpark {
@@ -255,9 +255,8 @@ final class AskEngine {
                 say("I couldn't get prices for that. Try again in a moment.")
                 return
             }
-            let facts = place + reading.holidayLine + ballparkFacts(picture, origin: originName, destination: destination.name, travelers: travelers, oneWay: nights == nil)
-            let text = await AskAI.reply(to: message, facts: facts)
-                ?? "Fares run about \(Format.price(picture.low, currency: picture.currency))–\(Format.price(picture.high, currency: picture.currency))."
+            let text = place + ballparkReply(picture, destination: destination.name, earliest: earliest, latest: latest,
+                                             oneWay: nights == nil, travelers: travelers)
             messages.append(AskMessage(role: .assistant, text: notice + text + " Want me to find specific flights?",
                                        attachment: .ballpark(picture, destination: destination.name)))
             lastOptions = []
@@ -269,12 +268,8 @@ final class AskEngine {
                 return
             }
             lastOptions = options
-            let facts = place + reading.holidayLine
-                + tripLine(origin: originName, destination: destination.name, oneWay: nights == nil, travelers: travelers)
-                + timeLines(request)
-                + optionFacts(options, pairs: pairs, searched: results.count, usedCalendar: usedCalendar, travelers: travelers)
-            let text = await AskAI.reply(to: message, facts: facts)
-                ?? "Here are the cheapest trips I found."
+            let text = place + optionsReply(options, destination: destination.name, earliest: earliest, latest: latest,
+                                            request: request, usedCalendar: usedCalendar)
             messages.append(AskMessage(role: .assistant, text: notice + text + " Want me to save one?", attachment: .options(options)))
         }
     }
@@ -335,20 +330,22 @@ final class AskEngine {
         } else if let previous {
             p.oneWay = previous.oneWay
         }
-        if let h = read.departAfter { p.departAfterHour = h }
-        if let h = read.arriveBefore {
-            p.arriveBeforeHour = h
-            // "Land by noon" is a time on the day you leave, not a date.
-            p.arriveBy = ""
+        if newTrip {
+            // Times only from what the message says: the model mixed them up
+            // ("can't leave before 3pm" also became a landing limit, which
+            // ruled out every flight to New York).
+            p.departAfterHour = read.departAfter ?? -1
+            p.arriveBeforeHour = read.arriveBefore ?? -1
+            p.returnBeforeHour = read.returnBefore ?? -1
+            p.nonstopOnly = read.nonstop
+        } else {
+            if let h = read.departAfter { p.departAfterHour = h }
+            if let h = read.arriveBefore { p.arriveBeforeHour = h }
+            if let h = read.returnBefore { p.returnBeforeHour = h }
+            if read.nonstop { p.nonstopOnly = true }
         }
-        if let h = read.returnBefore { p.returnBeforeHour = h }
-        if read.returnAfter != nil {
-            // "Fly home in the evening": the model tends to turn it into a
-            // limit on the way out, or a "before" on the way home.
-            if read.returnBefore == nil { p.returnBeforeHour = -1 }
-            if read.departAfter == nil { p.departAfterHour = -1 }
-        }
-        if read.nonstop { p.nonstopOnly = true }
+        // "Land by noon" is a time on the day you leave, not a date.
+        if read.arriveBefore != nil { p.arriveBy = "" }
         return p
     }
 
@@ -422,66 +419,82 @@ final class AskEngine {
         return s
     }
 
-    private func optionFacts(_ options: [TripOption], pairs: [DatePair], searched: Int, usedCalendar: Bool, travelers: Int) -> String {
-        var lines = ["Searched \(searched) date combinations just now on Google Flights."]
-        if usedCalendar { lines.append("Dates and times were planned around the traveler's calendar.") }
-        for (i, o) in options.enumerated() {
-            guard let out = o.outbound else { continue }
-            var s = "Option \(i + 1): \(Self.airlineName(out)), leaves \(out.origin ?? "") \(out.departure?.date.displayString ?? "") at \(out.departure?.timeString ?? ""), "
-            s += "\(Format.stopsShort(out)), \(Format.duration(out.durationMinutes))"
-            if let back = o.returnFlight {
-                s += "; returns \(back.departure?.date.displayString ?? "") at \(back.departure?.timeString ?? ""), \(Format.stopsShort(back))"
-            }
-            s += "; total \(Format.price(o.total, currency: o.currency))"
-            if let each = Format.perPerson(o.total, travelers: travelers, currency: o.currency) { s += " (\(each))" }
-            if let note = pairs.first(where: { $0.depart == o.query.departureDate })?.note { s += "; over \(note)" }
-            if o.flights.contains(where: { LayoverVerdict.check($0).contains { $0.level == .tight || $0.redFlag != nil } }) {
-                s += "; has a tight or tricky connection"
-            }
-            lines.append(s)
+    // MARK: Replies
+
+    // Written here rather than by the model: the small model echoed its
+    // facts back ("Trip: from San Francisco to Austin, round trip. Option
+    // 1: …") or got them wrong ("$940 nonstop" when nonstop was $1,170).
+    // The cards carry the details; the reply says what they are.
+
+    private func optionsReply(_ options: [TripOption], destination: String, earliest: LocalDate, latest: LocalDate,
+                              request: PriceScanner.Request, usedCalendar: Bool) -> String {
+        let oneWay = request.nights == nil
+        let kind = oneWay ? "one-way flight" : "round trip"
+        let travelers = request.passengers.total
+        let cheapest = options.compactMap(\.total).min()
+        let currency = options.first?.currency ?? "USD"
+        var line: String
+        if options.count == 1, let o = options.first, let out = o.outbound?.departure?.date {
+            line = "The cheapest \(kind) to \(destination) leaves \(out.displayString)"
+            if let back = o.returnFlight?.departure?.date { line += " and comes back \(back.displayString)" }
+            line += ": \(Format.price(o.total, currency: o.currency))"
+        } else {
+            let when = earliest == latest ? "on \(earliest.displayString)" : Self.window(earliest, latest)
+            line = "The \(options.count) cheapest \(kind)s to \(destination) \(when) start at \(Format.price(cheapest, currency: currency))"
         }
-        return lines.joined(separator: "\n")
+        if travelers > 1 {
+            line += " for \(travelers) travelers"
+            if let each = Format.perPerson(cheapest, travelers: travelers, currency: currency) { line += " (\(each))" }
+        }
+        var lines = [line + "."]
+        lines += timeLines(request)
+        if let holiday = reading.holiday { lines.append("Dates are built around \(holiday).") }
+        if usedCalendar { lines.append("I planned around your calendar.") }
+        let tricky = options.indices.filter { i in
+            options[i].flights.contains { LayoverVerdict.check($0).contains { $0.level == .tight || $0.redFlag != nil } }
+        }
+        if !tricky.isEmpty {
+            let names = tricky.map { "\($0 + 1)" }.joined(separator: " and ")
+            lines.append("Option \(names) \(tricky.count == 1 ? "has" : "have") a tight or tricky connection.")
+        }
+        return lines.joined(separator: " ")
     }
 
-    /// Full airline names: "Alaska" alone read as a place ("Boston to Alaska").
-    private static func airlineName(_ flight: Flight) -> String {
-        if let code = flight.primaryAirlineCode ?? flight.legs.first?.airlineCode { return AirlineBrand.name(for: code) }
-        return Format.airlines(flight)
+    private func ballparkReply(_ b: Ballpark, destination: String, earliest: LocalDate, latest: LocalDate,
+                               oneWay: Bool, travelers: Int) -> String {
+        let p = { (v: Double) in Format.price(v, currency: b.currency) }
+        var line = "\(oneWay ? "One-way flights" : "Round trips") to \(destination) \(Self.window(earliest, latest))"
+        line += b.low == b.high ? " are about \(p(b.low))" : " run \(p(b.low))–\(p(b.high)), typically \(p(b.median))"
+        if travelers > 1 { line += " for \(travelers) travelers" }
+        var lines = [line + "."]
+        var cheapest = "Cheapest: \(b.cheapestDeparture.shortString)"
+        if let back = b.cheapestReturn { cheapest += " – \(back.shortString)" }
+        lines.append(cheapest + ".")
+        if let n = b.nonstopLow, n > b.low { lines.append("Nonstop from \(p(n)).") }
+        if let holiday = reading.holiday { lines.append("Dates are built around \(holiday).") }
+        return lines.joined(separator: " ")
     }
 
-    private func tripLine(origin: String, destination: String, oneWay: Bool, travelers: Int) -> String {
-        "Trip: from \(origin) to \(destination), \(oneWay ? "one way" : "round trip")\(travelers > 1 ? ", \(travelers) travelers" : "").\n"
+    /// "in January", "in June–July", or "between Jan 4 and Feb 2".
+    private static func window(_ a: LocalDate, _ b: LocalDate) -> String {
+        let names = Calendar(identifier: .gregorian).monthSymbols
+        let monthEnd = { (d: LocalDate) in d.adding(days: 1).month != d.month }
+        let wholeStart = a.day <= 2 || a == LocalDate(Date()).adding(days: 1)
+        if wholeStart, monthEnd(b) {
+            if a.month == b.month { return "in \(names[a.month - 1])" }
+            if a.days(until: b) < 70 { return "in \(names[a.month - 1])–\(names[b.month - 1])" }
+        }
+        return "between \(a.shortString) and \(b.shortString)"
     }
 
-    /// The times asked for, stated as met, so the reply doesn't guess.
-    private func timeLines(_ r: PriceScanner.Request) -> String {
+    /// The times asked for, said as met.
+    private func timeLines(_ r: PriceScanner.Request) -> [String] {
         var lines: [String] = []
-        if let m = r.departAfterMinute { lines.append("Every option leaves after \(Self.hourText(m / 60)).") }
-        if let m = r.arriveBeforeMinute { lines.append("Every option lands by \(Self.hourText(m / 60)) the same day.") }
+        if let m = r.departAfterMinute { lines.append("All leave after \(Self.hourText(m / 60)).") }
+        if let m = r.arriveBeforeMinute { lines.append("All land by \(Self.hourText(m / 60)) the same day.") }
         if r.nights != nil, let m = r.returnBeforeMinute { lines.append("Every flight home leaves before \(Self.hourText(m / 60)).") }
         if r.nights != nil, let m = r.returnAfterMinute { lines.append("Every flight home leaves after \(Self.hourText(m / 60)).") }
-        return lines.map { $0 + "\n" }.joined()
-    }
-
-    private func ballparkFacts(_ b: Ballpark, origin: String, destination: String, travelers: Int, oneWay: Bool) -> String {
-        let p = { (v: Double) in Format.price(v, currency: b.currency) }
-        var lines = [
-            "\(oneWay ? "One-way" : "Round-trip") fares from \(origin) to \(destination)\(travelers > 1 ? ", \(travelers) travelers, totals" : ""):",
-            "Lowest \(p(b.low)), typical \(p(b.median)), highest \(p(b.high)) across \(b.datesChecked) dates checked just now.",
-        ]
-        var cheapest = "Cheapest dates: leave \(b.cheapestDeparture.displayString)"
-        if let back = b.cheapestReturn { cheapest += ", back \(back.displayString)" }
-        lines.append(cheapest + ".")
-        if let n = b.nonstopLow, let c = b.connectingLow, n > c {
-            lines.append("Nonstop from \(p(n)); with stops from \(p(c)).")
-        } else if let n = b.nonstopLow {
-            lines.append("Nonstop flights from \(p(n)).")
-        }
-        if !b.airlines.isEmpty {
-            lines.append("Cheapest airlines: " + b.airlines.map { "\(AirlineBrand.name(for: $0.code)) \(p($0.price))" }.joined(separator: ", ") + ".")
-        }
-        lines.append("These are prices right now, not a guarantee.")
-        return lines.joined(separator: "\n")
+        return lines
     }
 
     private func chips(_ plan: TripPlan, origin: String, destination: String, earliest: LocalDate, latest: LocalDate,
