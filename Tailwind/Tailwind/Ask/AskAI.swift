@@ -146,6 +146,13 @@ enum AskAI {
         }
     }
 
+    /// Loads the on-device model before the first question, so the first
+    /// answer doesn't also wait for the model to load. Called when Ask opens.
+    static func prewarm() {
+        guard isAvailable else { return }
+        LanguageModelSession(instructions: "You turn a traveler's message into a flight search plan.").prewarm()
+    }
+
     private static func makeSession(instructions: String) -> LanguageModelSession {
         LanguageModelSession(instructions: instructions)
     }

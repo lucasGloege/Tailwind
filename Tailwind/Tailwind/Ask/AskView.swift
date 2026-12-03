@@ -48,6 +48,7 @@ struct AskView: View {
         }
         .screenBackground()
         .safeAreaInset(edge: .bottom) { inputBar }
+        .onAppear { AskAI.prewarm() }
         .navigationTitle("Ask")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

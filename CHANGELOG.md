@@ -13,6 +13,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   airline logo, dates and price, the route and the times
 - Typing in the airport picker no longer lags, and saving happens in the
   background
+- Ask gets the on-device model ready when you open it, so the first
+  answer comes sooner
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
 
