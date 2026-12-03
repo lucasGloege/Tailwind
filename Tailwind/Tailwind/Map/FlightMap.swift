@@ -181,6 +181,10 @@ private struct MapScene {
     var camera: MapCameraPosition = .automatic
     /// Changes whenever the scene meaningfully changes, to restart animations.
     var key = ""
+    /// Just your home airports (Search, before a destination): framed above
+    /// the low panel Search opens with, close in, instead of above a
+    /// half-height panel from far out.
+    var restsLow: [GeoPoint]?
 
     static func build(_ stage: MapStage) -> MapScene {
         var scene = MapScene()
@@ -231,6 +235,7 @@ private struct MapScene {
                 scene.camera = originArea.isEmpty
                     ? .camera(MapCamera(centerCoordinate: o.coordinate, distance: 90_000))
                     : fit([o] + originArea.map(\.1))
+                scene.restsLow = [o] + originArea.map(\.1)
                 scene.key = "origin-\(([stage.origin?.code ?? ""] + stage.originAlso.map(\.code)).joined(separator: "+"))"
             } else {
                 scene.camera = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: 39, longitude: -98), distance: 6_000_000))
@@ -265,6 +270,32 @@ private struct MapScene {
             scene.key = "trips-" + stage.allTrips.map(\.id.uuidString).joined()
         }
         return scene
+    }
+
+    /// A rect for MapKit that puts `points` in the middle of the space above
+    /// the low panel, close in. MapKit fits a rect to its safe area, which
+    /// stays at the half-height panel (changing it resizes the live map);
+    /// so this rect has exactly that area's shape, scaled for the points,
+    /// and starts at its top, which leaves the points centered lower down.
+    static func lowPanelRect(_ points: [GeoPoint], in v: MapViewport) -> MKMapRect? {
+        guard let first = points.first, v.width > 0, v.framedHeight > 0, v.lowHeight > 0 else { return nil }
+        var minX = Double.infinity, maxX = -Double.infinity
+        var minY = Double.infinity, maxY = -Double.infinity
+        for point in points {
+            let mp = MKMapPoint(point.coordinate)
+            minX = min(minX, mp.x); maxX = max(maxX, mp.x)
+            minY = min(minY, mp.y); maxY = max(maxY, mp.y)
+        }
+        // At least ~60 km across, with room around: SFO + SJC fill about
+        // half the width; one airport sits in a ~100 km view.
+        let minimum = MKMapPointsPerMeterAtLatitude(first.lat) * 60_000
+        let w = max(maxX - minX, minimum) * 1.7
+        let h = max(maxY - minY, minimum) * 1.7
+        let scale = max(w / Double(v.width), h / Double(v.lowHeight))   // map points per screen point
+        let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+        let top = cy - Double(v.lowHeight) * scale / 2
+        return MKMapRect(x: cx - Double(v.width) * scale / 2, y: top,
+                         width: Double(v.width) * scale, height: Double(v.framedHeight) * scale)
     }
 
     /// Frames a whole route (or several) with room around it. MapKit fits
@@ -318,6 +349,7 @@ struct FlightMap: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mapFocusOffset) private var focusOffset
+    @Environment(\.mapViewport) private var viewport
     @State private var position: MapCameraPosition = .automatic
     @State private var progress: Double = 1
     @State private var endShown = true
@@ -365,9 +397,17 @@ struct FlightMap: View {
         // The panel moved: re-aim, without replaying the route.
         .onChange(of: focusOffset) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
-                position = aimed(cache.scene(for: stage).camera)
+                position = framed(cache.scene(for: stage))
             }
         }
+    }
+
+    /// Where the camera goes for a scene.
+    private func framed(_ scene: MapScene) -> MapCameraPosition {
+        if let points = scene.restsLow, let rect = MapScene.lowPanelRect(points, in: viewport) {
+            return .rect(rect)
+        }
+        return aimed(scene.camera)
     }
 
     /// MapKit centers a camera view in the map's full frame, ignoring the
@@ -389,7 +429,7 @@ struct FlightMap: View {
     private func apply(_ scene: MapScene, animated: Bool) {
         ticker.stop()
         withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
-            position = aimed(scene.camera)
+            position = framed(scene)
         }
         guard scene.animatedLineID != nil, animated, !reduceMotion else {
             progress = 1

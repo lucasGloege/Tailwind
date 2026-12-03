@@ -15,6 +15,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   background
 - Ask gets the on-device model ready when you open it, so the first
   answer comes sooner
+- Search opens on your home airports up close and centered in the map
+  above the panel
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
 

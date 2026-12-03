@@ -62,6 +62,11 @@ struct MapScreen<Panel: View>: View {
                         .safeAreaPadding(.top, geo.safeAreaInsets.top)
                         .safeAreaPadding(.bottom, shift)
                         .environment(\.mapFocusOffset, focus)
+                        .environment(\.mapViewport, MapViewport(
+                            width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
+                            framedHeight: screen - geo.safeAreaInsets.top - shift,
+                            lowHeight: screen - geo.safeAreaInsets.top
+                                - height(.low, in: geo) - geo.safeAreaInsets.bottom))
                 }
                 .ignoresSafeArea()
 
@@ -160,12 +165,23 @@ extension EnvironmentValues {
     /// How far above the map's middle the visible middle is, as a share of
     /// the map's height (the panel covers the bottom).
     @Entry var mapFocusOffset: CGFloat = 0
+    /// The map's open space, for framing something above the low panel.
+    @Entry var mapViewport = MapViewport()
     /// How tall the panel is right now (`.high` for the Duo column).
     @Entry var panelDetent: PanelDetent = .medium
     @Entry var requestPanelDetent = PanelRequest { _ in }
 }
 
 // MARK: - Panel
+
+/// The map's width and the height you can see above the panel, at the
+/// half-height panel routes are framed for (the map's safe area) and at
+/// the low panel Search opens with. Zero on the Duo layout.
+struct MapViewport: Equatable {
+    var width: CGFloat = 0
+    var framedHeight: CGFloat = 0
+    var lowHeight: CGFloat = 0
+}
 
 /// The panel's three resting heights for a screen size.
 struct PanelHeights {
