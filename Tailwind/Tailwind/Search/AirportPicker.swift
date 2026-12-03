@@ -17,16 +17,21 @@ struct AirportPicker: View {
     @State private var resolving: String?
     @State private var noAirport: String?
 
-    private var results: [Airport] { Directory.searchAirports(text, limit: 40) }
+    /// Worked out once per keystroke (in `search`), not on every render:
+    /// each pass scans every airport and country, and the map
+    /// suggestions arriving re-render the list several times per letter.
+    @State private var results: [Airport] = []
+    @State private var areas: [AirportChoice] = []
 
-    /// Whole cities and countries: the metro list first, then cities with
-    /// several airports and countries found by name.
-    private var areas: [AirportChoice] {
+    private func search(_ text: String) {
+        results = Directory.searchAirports(text, limit: 40)
+        // Whole cities and countries: the metro list first, then cities with
+        // several airports and countries found by name.
         let metros = Directory.searchMetros(text).compactMap(AirportChoice.metro)
         let found = (PlaceResolver.cities(matching: text) + PlaceResolver.countries(matching: text))
             .compactMap { AirportChoice.place($0) }
         var seen = Set<Set<String>>()
-        return (metros + found).filter { seen.insert(Set($0.codes)).inserted }
+        areas = (metros + found).filter { seen.insert(Set($0.codes)).inserted }
     }
 
     /// Map suggestions that aren't just an airport city already listed.
@@ -112,7 +117,10 @@ struct AirportPicker: View {
                 }
             }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "City, country, airport or place")
-            .onChange(of: text) { places.query = text }
+            .onChange(of: text) {
+                search(text)
+                places.query = text
+            }
             .alert("No airport nearby", isPresented: Binding(get: { noAirport != nil }, set: { if !$0 { noAirport = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {

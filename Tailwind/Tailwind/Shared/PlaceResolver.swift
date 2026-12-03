@@ -155,6 +155,15 @@ enum PlaceResolver {
 
     /// Countries (and Hawaii) whose name starts with what was typed, with
     /// their main airports: "ital" → Italy · FCO, MXP, VCE, NAP.
+    /// Every two-letter region with its English name, lowercased, made once
+    /// (looking up ~250 names on every keystroke was slow).
+    private static let regionNames: [(iso: String, name: String)] = {
+        let english = Locale(identifier: "en_US")
+        return Locale.Region.isoRegions.map(\.identifier).filter { $0.count == 2 }.compactMap { id in
+            english.localizedString(forRegionCode: id).map { (id, $0.lowercased()) }
+        }
+    }()
+
     static func countries(matching text: String, limit: Int = 2) -> [Place] {
         let lower = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard lower.count >= 3 else { return [] }
@@ -163,9 +172,7 @@ enum PlaceResolver {
         let english = Locale(identifier: "en_US")
         var seen = Set<String>()
         let aliasHits = aliases.filter { $0.key.hasPrefix(lower) && !$0.value.isEmpty }.map(\.value)
-        let nameHits = Locale.Region.isoRegions.map(\.identifier).filter { id in
-            id.count == 2 && english.localizedString(forRegionCode: id)?.lowercased().hasPrefix(lower) == true
-        }
+        let nameHits = regionNames.filter { $0.name.hasPrefix(lower) }.map(\.iso)
         for iso in aliasHits + nameHits.sorted() where seen.insert(iso).inserted && places.count < limit {
             let airports = Directory.majorAirports(inCountry: iso)
             guard airports.count > 1, let name = english.localizedString(forRegionCode: iso) else { continue }

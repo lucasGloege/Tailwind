@@ -82,22 +82,43 @@ public enum Directory {
         let q = text.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return [] }
         let upper = q.uppercased()
-        func score(_ a: Airport) -> Int? {
+        let wanted = searchFold(q)
+        func score(_ a: Airport, _ key: SearchKey) -> Int? {
             var s: Int
             if a.code == upper { s = 1000 }
             else if a.code.hasPrefix(upper) { s = 500 }
-            else if a.city?.localizedCaseInsensitiveContains(q) == true { s = 300 }
-            else if a.name.localizedCaseInsensitiveContains(q) { s = 200 }
+            else if key.city.contains(wanted) { s = 300 }
+            else if key.name.contains(wanted) { s = 200 }
             else { return nil }
             if a.scheduled { s += 50 }
             switch a.size { case .large: s += 30; case .medium: s += 15; case .small: break }
             return s
         }
-        return airports
-            .compactMap { a in score(a).map { (a, $0) } }
+        return zip(airports, searchKeys)
+            .compactMap { a, key in score(a, key).map { (a, $0) } }
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.code < $1.0.code }
             .prefix(limit)
             .map(\.0)
+    }
+
+    /// City and name of every airport, lowercased and without accents, made
+    /// once: a localized, case-insensitive compare of ~7,900 airports on
+    /// every keystroke made typing in the airport picker lag.
+    private struct SearchKey { let city: String; let name: String }
+    private static let searchKeys: [SearchKey] = airports.map {
+        SearchKey(city: searchFold($0.city ?? ""), name: searchFold($0.name))
+    }
+
+    private static func searchFold(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    /// Loads the airport and airline lists and the search keys now (call it
+    /// off the main thread at launch) so the first search doesn't pay for it.
+    public static func warmUp() {
+        _ = searchKeys.count
+        _ = airlines.count
+        _ = airportsByCode.count
     }
 
     /// Major commercial airports (scheduled service, large) within
