@@ -9,6 +9,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   even when the list behind it is short
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
+- The Apple Maps logo and Legal link sit just above the panel and move
+  with it; the route still holds still
 
 ## 3.0 — Calm (build 5, Dec 2 2026)
 

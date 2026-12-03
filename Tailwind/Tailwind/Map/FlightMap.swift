@@ -231,6 +231,12 @@ private struct MapScene {
 struct FlightMap: View {
     let stage: MapStage
     var satellite: Bool
+    /// Space under the panel at the height routes are framed for (half
+    /// height). New routes are fitted above it.
+    var framingInset: CGFloat? = nil
+    /// Space under the panel where it rests now. The Apple Maps logo and
+    /// Legal link sit just above it, so they follow the panel.
+    var panelInset: CGFloat? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.mapFocusOffset) private var focusOffset
@@ -238,6 +244,11 @@ struct FlightMap: View {
     @State private var progress: Double = 1
     @State private var endShown = true
     @State private var animation: Task<Void, Never>?
+    /// The bottom safe area the map has now (see `panelInset`).
+    @State private var bottomInset: CGFloat?
+    /// A new route is still flying in; the logo waits until it lands.
+    @State private var framing = false
+    @State private var landed: Task<Void, Never>?
 
     var body: some View {
         let scene = MapScene.build(stage)
@@ -274,7 +285,27 @@ struct FlightMap: View {
                   ? MapStyle.imagery(elevation: .realistic)
                   : MapStyle.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
-        .onAppear { apply(scene, animated: false) }
+        .safeAreaPadding(.bottom, bottomInset ?? 0)
+        // Once a fitted route lands, hold it as a plain camera. MapKit fits
+        // a rect to the safe area, so changing the safe area (to move the
+        // logo with the panel) would otherwise re-fit the route; a camera
+        // ignores the safe area and stays put.
+        .onMapCameraChange(frequency: .onEnd) { context in
+            if position.rect != nil {
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { position = .camera(context.camera) }
+            }
+            if framing { settle() }
+        }
+        .onChange(of: panelInset) {
+            guard !framing else { return }   // applied when the route lands
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { bottomInset = panelInset }
+        }
+        .onAppear {
+            bottomInset = framingInset ?? panelInset
+            apply(scene, animated: false)
+        }
         .onChange(of: scene.key) { apply(MapScene.build(stage), animated: true) }
         // The panel moved: re-aim, without replaying the route.
         .onChange(of: focusOffset) {
@@ -299,9 +330,32 @@ struct FlightMap: View {
                                  heading: camera.heading, pitch: camera.pitch))
     }
 
+    /// The route has landed: move the logo above the panel where it is now.
+    private func settle() {
+        framing = false
+        landed?.cancel()
+        guard let panelInset, panelInset != bottomInset else { return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { bottomInset = panelInset }
+    }
+
     /// Moves the camera and replays the route drawing for a new scene.
     private func apply(_ scene: MapScene, animated: Bool) {
         animation?.cancel()
+        // Fit the new route above a half-height panel, wherever the panel
+        // is, like Flighty; the logo goes back above the panel once it lands.
+        if let framingInset, framingInset != bottomInset {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { bottomInset = framingInset }
+        }
+        framing = true
+        landed?.cancel()
+        landed = Task { @MainActor in
+            // In case MapKit reports no camera change (same view as before).
+            try? await Task.sleep(for: .milliseconds(1600))
+            guard !Task.isCancelled, framing else { return }
+            settle()
+        }
         withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
             position = aimed(scene.camera)
         }
