@@ -48,11 +48,16 @@ struct MapScreen<Panel: View>: View {
         // resizing or sliding a live map while the panel animates starved
         // Metal of drawables (frozen, half-black map, and a Metal assert in
         // debug builds). Routes are framed above a half-height panel, through
-        // the map's safe area (fitted rects) and a focus offset (camera views:
+        // rects shaped for that space (MapScene.shaped) and a focus offset (camera views:
         // long routes on the globe, a lone origin). Like Flighty, that framing
         // stays put when the panel moves: lower it and the route gets room
         // below, raise it and the panel slides over the map.
         let shift = height(.medium, in: geo) + geo.safeAreaInsets.bottom
+        // The map's safe area ends at the low panel, so MapKit's logo and
+        // Legal link sit just above the panel Search opens with (and tuck
+        // under it when it's raised). Fitted routes are shaped to land above
+        // the half-height panel anyway (MapScene.shaped).
+        let lowInset = height(.low, in: geo) + geo.safeAreaInsets.bottom
         let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
         let focus = (shift - geo.safeAreaInsets.top) / 2 / max(screen, 1)
         return ZStack(alignment: .bottom) {
@@ -60,13 +65,12 @@ struct MapScreen<Panel: View>: View {
                 .overlay {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
                         .safeAreaPadding(.top, geo.safeAreaInsets.top)
-                        .safeAreaPadding(.bottom, shift)
+                        .safeAreaPadding(.bottom, lowInset)
                         .environment(\.mapFocusOffset, focus)
                         .environment(\.mapViewport, MapViewport(
                             width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
-                            framedHeight: screen - geo.safeAreaInsets.top - shift,
-                            lowHeight: screen - geo.safeAreaInsets.top
-                                - height(.low, in: geo) - geo.safeAreaInsets.bottom))
+                            mediumHeight: screen - geo.safeAreaInsets.top - shift,
+                            lowHeight: screen - geo.safeAreaInsets.top - lowInset))
                 }
                 .ignoresSafeArea()
 
@@ -174,12 +178,12 @@ extension EnvironmentValues {
 
 // MARK: - Panel
 
-/// The map's width and the height you can see above the panel, at the
-/// half-height panel routes are framed for (the map's safe area) and at
-/// the low panel Search opens with. Zero on the Duo layout.
+/// The map's width and the height you can see above the panel: at the
+/// half-height panel routes are framed for, and at the low panel (the
+/// map's safe area, where the logo sits). Zero on the Duo layout.
 struct MapViewport: Equatable {
     var width: CGFloat = 0
-    var framedHeight: CGFloat = 0
+    var mediumHeight: CGFloat = 0
     var lowHeight: CGFloat = 0
 }
 

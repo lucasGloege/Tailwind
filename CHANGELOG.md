@@ -17,6 +17,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   answer comes sooner
 - Search opens on your home airports up close and centered in the map
   above the panel
+- The Apple Maps logo and Legal link sit just above the panel Search
+  opens with, instead of floating mid-map
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
 

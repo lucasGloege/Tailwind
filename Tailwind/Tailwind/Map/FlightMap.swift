@@ -272,13 +272,10 @@ private struct MapScene {
         return scene
     }
 
-    /// A rect for MapKit that puts `points` in the middle of the space above
-    /// the low panel, close in. MapKit fits a rect to its safe area, which
-    /// stays at the half-height panel (changing it resizes the live map);
-    /// so this rect has exactly that area's shape, scaled for the points,
-    /// and starts at its top, which leaves the points centered lower down.
-    static func lowPanelRect(_ points: [GeoPoint], in v: MapViewport) -> MKMapRect? {
-        guard let first = points.first, v.width > 0, v.framedHeight > 0, v.lowHeight > 0 else { return nil }
+    /// Your home airports, close in: at least ~60 km across with room
+    /// around, so SFO + SJC fill about half the width.
+    static func homeRect(_ points: [GeoPoint]) -> MKMapRect? {
+        guard let first = points.first else { return nil }
         var minX = Double.infinity, maxX = -Double.infinity
         var minY = Double.infinity, maxY = -Double.infinity
         for point in points {
@@ -286,16 +283,24 @@ private struct MapScene {
             minX = min(minX, mp.x); maxX = max(maxX, mp.x)
             minY = min(minY, mp.y); maxY = max(maxY, mp.y)
         }
-        // At least ~60 km across, with room around: SFO + SJC fill about
-        // half the width; one airport sits in a ~100 km view.
         let minimum = MKMapPointsPerMeterAtLatitude(first.lat) * 60_000
         let w = max(maxX - minX, minimum) * 1.7
         let h = max(maxY - minY, minimum) * 1.7
-        let scale = max(w / Double(v.width), h / Double(v.lowHeight))   // map points per screen point
-        let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
-        let top = cy - Double(v.lowHeight) * scale / 2
-        return MKMapRect(x: cx - Double(v.width) * scale / 2, y: top,
-                         width: Double(v.width) * scale, height: Double(v.framedHeight) * scale)
+        return MKMapRect(x: (minX + maxX) / 2 - w / 2, y: (minY + maxY) / 2 - h / 2, width: w, height: h)
+    }
+
+    /// The rect to hand MapKit so `target` lands centered in the top
+    /// `visible` points of the map. MapKit fits a rect to its safe area
+    /// (above the low panel, fixed: changing it resizes the live map), so
+    /// this rect has exactly that area's shape, scaled for the target, and
+    /// starts at its top.
+    static func shaped(_ target: MKMapRect, into visible: CGFloat, in v: MapViewport) -> MKMapRect? {
+        guard v.width > 0, v.lowHeight > 0, visible > 0 else { return nil }
+        let width = Double(v.width), height = Double(visible)
+        let scale = max(target.width / width, target.height / height)   // map points per screen point
+        let top = target.midY - height * scale / 2
+        return MKMapRect(x: target.midX - width * scale / 2, y: top,
+                         width: width * scale, height: Double(v.lowHeight) * scale)
     }
 
     /// Frames a whole route (or several) with room around it. MapKit fits
@@ -404,7 +409,14 @@ struct FlightMap: View {
 
     /// Where the camera goes for a scene.
     private func framed(_ scene: MapScene) -> MapCameraPosition {
-        if let points = scene.restsLow, let rect = MapScene.lowPanelRect(points, in: viewport) {
+        // Home airports: above the low panel Search opens with.
+        if let points = scene.restsLow, let home = MapScene.homeRect(points),
+           let rect = MapScene.shaped(home, into: viewport.lowHeight, in: viewport) {
+            return .rect(rect)
+        }
+        // Routes: above the half-height panel.
+        if let target = scene.camera.rect,
+           let rect = MapScene.shaped(target, into: viewport.mediumHeight, in: viewport) {
             return .rect(rect)
         }
         return aimed(scene.camera)
