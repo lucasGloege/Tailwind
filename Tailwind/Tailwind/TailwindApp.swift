@@ -121,6 +121,10 @@ struct RootView: View {
             applyHomeAirport()
             WidgetBridge.publish(library.upcoming)
             SoundFX.warmUp()
+            // The airport and airline lists (~9,000 rows) load on first use;
+            // load them now in the background so the first search or map
+            // route doesn't stop to read them.
+            Task.detached(priority: .utility) { Directory.warmUp() }
             openLinkedTrip()
         }
         .onOpenURL { deepLink.handle($0) }
