@@ -428,7 +428,8 @@ struct FlightMap: View {
     }
 
     private func planePose(_ points: [GeoPoint]) -> (point: GeoPoint, bearing: Double)? {
-        points.along(progress).map { ($0.point, $0.bearing) }
+        guard let spot = points.along(progress) else { return nil }
+        return (spot.point, spot.bearing)
     }
 }
 
