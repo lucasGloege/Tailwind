@@ -8,8 +8,6 @@ struct SavedView: View {
     @Binding var path: [Route]
 
 
-    private let columns = Theme.tileColumns
-
     var body: some View {
         ScrollView {
             if library.trips.isEmpty {
@@ -78,17 +76,20 @@ struct SavedView: View {
     }
 
     private func grid(_ trips: [SavedTrip]) -> some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(trips) { trip in
+        VStack(spacing: 0) {
+            ForEach(Array(trips.enumerated()), id: \.element.id) { index, trip in
+                if index > 0 {
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, BigRowMetrics.dividerInset)
+                }
                 Button {
                     tap(trip)
                 } label: {
-                    SavedTripTile(trip: trip)
+                    SavedTripRow(trip: trip)
                         .shimmer(recentlyDropped(trip))
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(PressableStyle(scale: 0.99))
                 .zoomSource(id: trip.flights.last?.id ?? trip.id.uuidString)
-                .transition(.scale(scale: 0.9).combined(with: .opacity))
+                .transition(.opacity)
                 .contextMenu {
                     Button("Remove", systemImage: "trash", role: .destructive) {
                         withAnimation { library.remove(trip.id) }
