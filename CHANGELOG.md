@@ -5,7 +5,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
-- Nothing yet
+- A trip's screen always scrolls down to the travel tip and details,
+  even when the list behind it is short
 
 ## 3.0 — Calm (build 5, Dec 2 2026)
 

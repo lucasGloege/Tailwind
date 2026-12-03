@@ -59,6 +59,7 @@ final class HandoffProbe: UIView {
         super.didMoveToWindow()
         // Back on screen (popped back to): tell the panel again.
         lastScrolls = nil
+        if window == nil { detach() }
         attach()
         reportScrolls()
     }
@@ -66,6 +67,13 @@ final class HandoffProbe: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         attach()
+    }
+
+    private func detach() {
+        scrollView?.panGestureRecognizer.removeTarget(self, action: #selector(pan(_:)))
+        scrollView = nil
+        sizeWatch = nil
+        boundsWatch = nil
     }
 
     private func attach() {
@@ -92,30 +100,43 @@ final class HandoffProbe: UIView {
         handoff.scrolls(scrolls)
     }
 
-    /// The vertical scroll view under this probe: walk up a few levels and
-    /// look for one whose frame covers us.
+    /// The vertical scroll view this probe sits on: the probe is laid over
+    /// the top of its screen's ScrollView, so it's the scroll view that
+    /// lines up with it on screen. Walking up and taking the first one that
+    /// merely overlapped sometimes caught the screen behind in a navigation
+    /// stack (the Saved or Results list under a trip): when that list was
+    /// short, the panel thought nothing scrolled and took every swipe.
     private func findScrollView() -> UIScrollView? {
+        guard let window else { return nil }
+        let mine = convert(bounds, to: window)
         var ancestor = superview
         for _ in 0..<8 {
             guard let level = ancestor else { return nil }
-            let mine = level.convert(bounds, from: self)
-            if let hit = search(level, covering: mine) { return hit }
+            var best: (view: UIScrollView, gap: CGFloat)?
+            collect(level, in: window, matching: mine, best: &best)
+            if let best { return best.view }
             ancestor = level.superview
         }
         return nil
     }
 
-    private func search(_ root: UIView, covering rect: CGRect, depth: Int = 0) -> UIScrollView? {
-        guard depth < 8 else { return nil }
-        for child in root.subviews where child !== self {
-            if let sv = child as? UIScrollView, sv.frame.intersects(rect), sv.bounds.height > 120 {
-                return sv
+    private func collect(_ root: UIView, in window: UIWindow, matching mine: CGRect,
+                         best: inout (view: UIScrollView, gap: CGFloat)?, depth: Int = 0) {
+        guard depth < 8 else { return }
+        for child in root.subviews where child !== self && !child.isHidden && child.alpha > 0.01 {
+            if let sv = child as? UIScrollView, sv.bounds.height > 120 {
+                let frame = sv.convert(sv.bounds, to: window)
+                // Same column, and the probe's top inside it.
+                let lined = abs(frame.minX - mine.minX) < 2 && abs(frame.width - mine.width) < 2
+                    && mine.minY >= frame.minY - 2 && mine.minY <= frame.maxY
+                if lined {
+                    let gap = abs(frame.minY - mine.minY)
+                    if best == nil || gap < best!.gap { best = (sv, gap) }
+                    continue   // its own subviews are its content
+                }
             }
-            if let deeper = search(child, covering: child.convert(rect, from: root), depth: depth + 1) {
-                return deeper
-            }
+            collect(child, in: window, matching: mine, best: &best, depth: depth + 1)
         }
-        return nil
     }
 
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
