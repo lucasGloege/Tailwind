@@ -7,6 +7,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
+- The route drawing is smooth: the plane glides along the line instead
+  of hopping, and the line grows right under it
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
 

@@ -2,6 +2,7 @@ import CoreLocation
 import FlightKit
 import MapKit
 import SwiftUI
+import UIKit
 
 // MARK: - Stage
 
@@ -41,6 +42,22 @@ final class MapStage {
     func show(_ flights: [Flight]?) {
         let ids = flights?.map(\.id)
         if focus?.map(\.id) != ids { focus = flights }
+    }
+
+    /// Everything the map draws from, as one string: the scene is only
+    /// rebuilt when this changes, not every time the map re-renders.
+    var signature: String {
+        var parts = ["\(mode)"]
+        parts.append((focus ?? []).map(\.id).joined(separator: "|"))
+        parts.append(([origin] + originAlso).compactMap { $0?.code }.joined(separator: "+"))
+        parts.append(([destination] + destinationAlso).compactMap { $0?.code }.joined(separator: "+"))
+        if mode == .trips {
+            parts.append(allTrips.map { trip in
+                "\(trip.id)\(trip.isPast ? "p" : "")\(trip.isBooked ? "b" : "")\(trip.mainAirline ?? "")"
+                    + trip.flights.map(\.id).joined()
+            }.joined(separator: ","))
+        }
+        return parts.joined(separator: "/")
     }
 }
 
@@ -86,6 +103,73 @@ private struct MapDot: Identifiable {
     var code: String
     var kind: Kind
     enum Kind { case origin, destination, stop, small }
+}
+
+/// The last scene built, kept until the stage changes. Building one makes
+/// every great circle (all saved trips on Trips), and the map re-renders
+/// on every frame of the route animation and whenever the panel settles.
+@MainActor
+private final class SceneCache {
+    private var signature: String?
+    private var cached = MapScene()
+
+    func scene(for stage: MapStage) -> MapScene {
+        let current = stage.signature
+        if current != signature {
+            signature = current
+            cached = MapScene.build(stage)
+        }
+        return cached
+    }
+}
+
+/// Calls back once per screen frame, with the time since it started.
+@MainActor
+private final class FrameTicker: NSObject {
+    private var link: CADisplayLink?
+    private var start: CFTimeInterval = 0
+    private var onFrame: ((Double) -> Bool)?
+
+    /// `onFrame` returns false to stop.
+    func run(_ onFrame: @escaping (Double) -> Bool) {
+        stop()
+        self.onFrame = onFrame
+        start = 0
+        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        onFrame = nil
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        if start == 0 { start = link.timestamp }
+        if onFrame?(link.targetTimestamp - start) == false { stop() }
+    }
+}
+
+private extension Array where Element == GeoPoint {
+    /// The point a share `t` (0…1) of the way along the line, slid between
+    /// its two neighbours rather than snapped to one, with the heading there
+    /// and how many whole points come before it.
+    func along(_ t: Double) -> (point: GeoPoint, bearing: Double, before: Int)? {
+        guard count > 1 else { return nil }
+        let f = Swift.min(Swift.max(t, 0), 1) * Double(count - 1)
+        let i = Swift.min(count - 2, Int(f))
+        let a = self[i], b = self[i + 1]
+        let frac = f - Double(i)
+        var dl = b.lon - a.lon
+        if dl > 180 { dl -= 360 } else if dl < -180 { dl += 360 }
+        var lon = a.lon + dl * frac
+        if lon > 180 { lon -= 360 } else if lon < -180 { lon += 360 }
+        let point = GeoPoint(lon: lon, lat: a.lat + (b.lat - a.lat) * frac)
+        return (point, a.bearing(to: b), i + 1)
+    }
 }
 
 /// Everything drawn for the current stage, plus how to frame it.
@@ -237,10 +321,11 @@ struct FlightMap: View {
     @State private var position: MapCameraPosition = .automatic
     @State private var progress: Double = 1
     @State private var endShown = true
-    @State private var animation: Task<Void, Never>?
+    @State private var cache = SceneCache()
+    @State private var ticker = FrameTicker()
 
     var body: some View {
-        let scene = MapScene.build(stage)
+        let scene = cache.scene(for: stage)
         Map(position: $position, interactionModes: .all) {
             ForEach(scene.lines) { line in
                 let visible = line.id == scene.animatedLineID ? partial(line.points) : line.points
@@ -275,11 +360,12 @@ struct FlightMap: View {
                   : MapStyle.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
         .onAppear { apply(scene, animated: false) }
-        .onChange(of: scene.key) { apply(MapScene.build(stage), animated: true) }
+        .onDisappear { ticker.stop() }
+        .onChange(of: scene.key) { apply(cache.scene(for: stage), animated: true) }
         // The panel moved: re-aim, without replaying the route.
         .onChange(of: focusOffset) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
-                position = aimed(MapScene.build(stage).camera)
+                position = aimed(cache.scene(for: stage).camera)
             }
         }
     }
@@ -301,7 +387,7 @@ struct FlightMap: View {
 
     /// Moves the camera and replays the route drawing for a new scene.
     private func apply(_ scene: MapScene, animated: Bool) {
-        animation?.cancel()
+        ticker.stop()
         withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
             position = aimed(scene.camera)
         }
@@ -312,31 +398,37 @@ struct FlightMap: View {
         }
         progress = 0
         endShown = false
-        animation = Task { @MainActor in
-            // Let the camera settle a moment before drawing.
-            try? await Task.sleep(for: .milliseconds(650))
-            let steps = 60
-            for step in 1...steps {
-                guard !Task.isCancelled else { return }
-                progress = Double(step) / Double(steps)
-                try? await Task.sleep(for: .milliseconds(24))
+        // Driven by the screen's frames and the clock, not a fixed number
+        // of steps: a slow frame doesn't slow the flight, and every frame
+        // shows the plane exactly where it should be.
+        let delay = 0.65, duration = 1.6
+        ticker.run { elapsed in
+            let t = (elapsed - delay) / duration
+            guard t < 1 else {
+                progress = 1
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { endShown = true }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                SoundFX.ding.play(volume: 0.5)
+                return false
             }
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { endShown = true }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            SoundFX.ding.play(volume: 0.5)
+            if t > 0 { progress = Self.ease(t) }
+            return true
         }
     }
 
+    /// Slow out, quick across, slow in, like a plane leaving and landing.
+    private static func ease(_ t: Double) -> Double {
+        t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+    }
+
+    /// The drawn part of the line, ending exactly under the plane.
     private func partial(_ points: [GeoPoint]) -> [GeoPoint] {
-        guard progress < 1, points.count > 1 else { return points }
-        let end = max(1, Int(Double(points.count - 1) * progress))
-        return Array(points.prefix(end + 1))
+        guard progress < 1, let tip = points.along(progress) else { return points }
+        return Array(points.prefix(tip.before)) + [tip.point]
     }
 
     private func planePose(_ points: [GeoPoint]) -> (point: GeoPoint, bearing: Double)? {
-        guard points.count > 1 else { return nil }
-        let i = min(points.count - 2, max(0, Int(Double(points.count - 1) * progress)))
-        return (points[i + 1], points[i].bearing(to: points[i + 1]))
+        points.along(progress).map { ($0.point, $0.bearing) }
     }
 }
 
