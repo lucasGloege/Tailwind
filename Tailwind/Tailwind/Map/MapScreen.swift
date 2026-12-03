@@ -51,18 +51,16 @@ struct MapScreen<Panel: View>: View {
         // the map's safe area (fitted rects) and a focus offset (camera views:
         // long routes on the globe, a lone origin). Like Flighty, that framing
         // stays put when the panel moves: lower it and the route gets room
-        // below, raise it and the panel slides over the map. Only the Apple
-        // Maps logo and Legal link follow the panel, once it settles.
+        // below, raise it and the panel slides over the map.
         let shift = height(.medium, in: geo) + geo.safeAreaInsets.bottom
         let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
         let focus = (shift - geo.safeAreaInsets.top) / 2 / max(screen, 1)
         return ZStack(alignment: .bottom) {
             Color.clear
                 .overlay {
-                    FlightMap(stage: stage, satellite: prefs.settings.mapSatellite,
-                              framingInset: shift,
-                              panelInset: height(detent, in: geo) + geo.safeAreaInsets.bottom)
+                    FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
                         .safeAreaPadding(.top, geo.safeAreaInsets.top)
+                        .safeAreaPadding(.bottom, shift)
                         .environment(\.mapFocusOffset, focus)
                 }
                 .ignoresSafeArea()
