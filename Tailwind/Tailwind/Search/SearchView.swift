@@ -20,6 +20,7 @@ struct SearchView: View {
     @State private var showOptions = false
     @State private var showTravelers = false
     @State private var swapTurns = 0.0
+    @State private var confirmClearRecents = false
     /// Opens the return date right after the departure is picked.
     @State private var nextDate: DateField?
 
@@ -466,8 +467,17 @@ struct SearchView: View {
 
     private var board: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ListSectionHeader(title: "Recent and saved", note: checkedNote)
+            ListSectionHeader(title: "Recent and saved", note: checkedNote,
+                              actionTitle: library.recents.isEmpty ? nil : "Clear",
+                              action: { confirmClearRecents = true })
             RecentSavedList(rows: boardRows)
+        }
+        .confirmationDialog("Clear recent searches?", isPresented: $confirmClearRecents, titleVisibility: .visible) {
+            Button("Clear Recents", role: .destructive) {
+                withAnimation(Theme.spring) { library.clearRecents() }
+            }
+        } message: {
+            Text("Saved trips stay.")
         }
     }
 

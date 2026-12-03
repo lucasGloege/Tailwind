@@ -7,6 +7,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
+- Clear your recent searches from the "Recent and saved" header (saved
+  trips stay)
 
 ## 3.0 — Calm (build 5, Dec 2 2026)
 

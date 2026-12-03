@@ -196,13 +196,23 @@ struct Chip: View {
 struct ListSectionHeader: View {
     let title: String
     var note: String? = nil
+    /// A small text button at the end ("Clear").
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title).font(.footnote.weight(.semibold))
             Spacer()
             if let note {
                 Text(note).font(.caption).foregroundStyle(Theme.secondary)
+            }
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
             }
         }
         .padding(.top, 16)
