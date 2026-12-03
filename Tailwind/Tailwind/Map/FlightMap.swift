@@ -123,52 +123,75 @@ private final class SceneCache {
     }
 }
 
-/// Calls back once per screen frame, with the time since it started.
-@MainActor
-private final class FrameTicker: NSObject {
-    private var link: CADisplayLink?
-    private var start: CFTimeInterval = 0
-    private var onFrame: ((Double) -> Bool)?
+/// The animated route while it's being drawn: its points on screen and
+/// how far along each one is, so the line and plane can be drawn by
+/// SwiftUI over the map. Redrawing a growing MapPolyline every frame was
+/// too much for MapKit: the plane flew and the line only showed at the end.
+private struct RouteDraw {
+    let points: [CGPoint]
+    let color: Color
+    let width: CGFloat
+    /// Distance along the line to each point.
+    private let lengths: [CGFloat]
 
-    /// `onFrame` returns false to stop.
-    func run(_ onFrame: @escaping (Double) -> Bool) {
-        stop()
-        self.onFrame = onFrame
-        start = 0
-        let link = CADisplayLink(target: self, selector: #selector(step(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
-        link.add(to: .main, forMode: .common)
-        self.link = link
+    init?(points: [CGPoint], color: Color, width: CGFloat) {
+        guard points.count > 1 else { return nil }
+        self.points = points
+        self.color = color
+        self.width = width
+        var total: CGFloat = 0
+        var lengths: [CGFloat] = [0]
+        for i in 1..<points.count {
+            total += hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
+            lengths.append(total)
+        }
+        self.lengths = lengths
     }
 
-    func stop() {
-        link?.invalidate()
-        link = nil
-        onFrame = nil
-    }
-
-    @objc private func step(_ link: CADisplayLink) {
-        if start == 0 { start = link.timestamp }
-        if onFrame?(link.targetTimestamp - start) == false { stop() }
+    /// The line drawn up to `t` (0…1 of its length), the point there, and
+    /// the heading there (radians, screen space).
+    func at(_ t: CGFloat) -> (path: Path, point: CGPoint, angle: Double) {
+        let total = lengths.last ?? 0
+        let target = min(max(t, 0), 1) * total
+        var i = 1
+        while i < points.count - 1 && lengths[i] < target { i += 1 }
+        let a = points[i - 1], b = points[i]
+        let span = max(lengths[i] - lengths[i - 1], 0.0001)
+        let f = min(max((target - lengths[i - 1]) / span, 0), 1)
+        let point = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
+        var path = Path()
+        path.move(to: points[0])
+        for p in points[1..<i] { path.addLine(to: p) }
+        path.addLine(to: point)
+        return (path, point, atan2(Double(b.y - a.y), Double(b.x - a.x)))
     }
 }
 
-private extension Array where Element == GeoPoint {
-    /// The point a share `t` (0…1) of the way along the line, slid between
-    /// its two neighbours rather than snapped to one, with the heading there
-    /// and how many whole points come before it.
-    func along(_ t: Double) -> (point: GeoPoint, bearing: Double, before: Int)? {
-        guard count > 1 else { return nil }
-        let f = Swift.min(Swift.max(t, 0), 1) * Double(count - 1)
-        let i = Swift.min(count - 2, Int(f))
-        let a = self[i], b = self[i + 1]
-        let frac = f - Double(i)
-        var dl = b.lon - a.lon
-        if dl > 180 { dl -= 360 } else if dl < -180 { dl += 360 }
-        var lon = a.lon + dl * frac
-        if lon > 180 { lon -= 360 } else if lon < -180 { lon += 360 }
-        let point = GeoPoint(lon: lon, lat: a.lat + (b.lat - a.lat) * frac)
-        return (point, a.bearing(to: b), i + 1)
+/// The line and the plane, drawn over the map. Animatable: SwiftUI eases
+/// `progress` itself, on every screen frame, with no map updates at all.
+private struct RouteDrawing: View, Animatable {
+    let draw: RouteDraw
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let now = draw.at(progress)
+        ZStack(alignment: .topLeading) {
+            now.path.stroke(draw.color, style: StrokeStyle(lineWidth: draw.width, lineCap: .round, lineJoin: .round))
+            Image(systemName: "airplane")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.5), radius: 3)
+                .rotationEffect(.radians(now.angle))
+                .position(now.point)
+                .opacity(progress < 0.995 ? 1 : 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .allowsHitTesting(false)
     }
 }
 
@@ -338,9 +361,9 @@ private struct MapScene {
         // At least ~400 km across, so short hops aren't zoomed in too far.
         let minimum = MKMapPointsPerMeterAtLatitude(first.lat) * 400_000
         var rect = MKMapRect(x: minX, y: minY, width: max(maxX - minX, minimum), height: max(maxY - minY, minimum))
-        // Generous room around the route: the end dots, their code labels,
-        // the map button and the Apple Maps logo all need space.
-        rect = rect.insetBy(dx: -rect.width * 0.35, dy: -rect.height * 0.5)
+        // Room around the route for the end dots and their code labels
+        // (it was 35% / 50% a side: "hella zoomed out").
+        rect = rect.insetBy(dx: -rect.width * 0.18, dy: -rect.height * 0.3)
         return .rect(rect)
     }
 }
@@ -356,18 +379,28 @@ struct FlightMap: View {
     @Environment(\.mapFocusOffset) private var focusOffset
     @Environment(\.mapViewport) private var viewport
     @State private var position: MapCameraPosition = .automatic
-    @State private var progress: Double = 1
+    /// The animated line is on the map (not still being drawn over it).
+    @State private var lineShown = true
     @State private var endShown = true
+    /// The route being drawn over the map, and how far along it is.
+    @State private var draw: RouteDraw?
+    @State private var drawProgress: CGFloat = 0
+    /// Waiting for the camera to land before drawing.
+    @State private var drawPending = false
+    @State private var drawFallback: Task<Void, Never>?
+    /// Which drawing is running, and since when (a stale completion or the
+    /// camera's last update right as drawing starts must not end it).
+    @State private var drawID = UUID()
+    @State private var drawStarted = Date.distantPast
     @State private var cache = SceneCache()
-    @State private var ticker = FrameTicker()
 
     var body: some View {
         let scene = cache.scene(for: stage)
+        MapReader { proxy in
         Map(position: $position, interactionModes: .all) {
             ForEach(scene.lines) { line in
-                let visible = line.id == scene.animatedLineID ? partial(line.points) : line.points
-                if visible.count > 1 {
-                    MapPolyline(coordinates: visible.map(\.coordinate), contourStyle: .geodesic)
+                if line.id != scene.animatedLineID || lineShown {
+                    MapPolyline(coordinates: line.points.map(\.coordinate), contourStyle: .geodesic)
                         .stroke(line.color, style: StrokeStyle(lineWidth: line.width, lineCap: .round, lineJoin: .round,
                                                                dash: line.dashed ? [5, 6] : []))
                 }
@@ -381,29 +414,34 @@ struct FlightMap: View {
                 }
             }
 
-            if let id = scene.animatedLineID, progress < 1,
-               let line = scene.lines.first(where: { $0.id == id }), let pose = planePose(line.points) {
-                Annotation("", coordinate: pose.point.coordinate, anchor: .center) {
-                    Image(systemName: "airplane")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.5), radius: 3)
-                        .rotationEffect(.degrees(pose.bearing - 90))
-                }
-            }
         }
         .mapStyle(satellite
                   ? MapStyle.imagery(elevation: .realistic)
                   : MapStyle.standard(elevation: .realistic, emphasis: .muted, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
-        .onAppear { apply(scene, animated: false) }
-        .onDisappear { ticker.stop() }
-        .onChange(of: scene.key) { apply(cache.scene(for: stage), animated: true) }
+        .overlay {
+            if let draw {
+                RouteDrawing(draw: draw, progress: drawProgress)
+            }
+        }
+        // The camera landed: draw the route now, while the map holds still.
+        // Moved by hand mid-draw: finish at once (the drawing is in screen
+        // space and wouldn't follow).
+        .onMapCameraChange(frequency: .onEnd) {
+            if drawPending { startDraw(cache.scene(for: stage), proxy: proxy) }
+        }
+        .onMapCameraChange(frequency: .continuous) {
+            if draw != nil, !lineShown, Date().timeIntervalSince(drawStarted) > 0.2 { finishDraw() }
+        }
+        .onAppear { apply(scene, animated: false, proxy: proxy) }
+        .onDisappear { finishDraw(quietly: true) }
+        .onChange(of: scene.key) { apply(cache.scene(for: stage), animated: true, proxy: proxy) }
         // The panel moved: re-aim, without replaying the route.
         .onChange(of: focusOffset) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
                 position = framed(cache.scene(for: stage))
             }
+        }
         }
     }
 
@@ -438,50 +476,85 @@ struct FlightMap: View {
     }
 
     /// Moves the camera and replays the route drawing for a new scene.
-    private func apply(_ scene: MapScene, animated: Bool) {
-        ticker.stop()
+    private func apply(_ scene: MapScene, animated: Bool, proxy: MapProxy) {
+        finishDraw(quietly: true)
         withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
             position = framed(scene)
         }
         guard scene.animatedLineID != nil, animated, !reduceMotion else {
-            progress = 1
+            lineShown = true
             endShown = true
             return
         }
-        progress = 0
+        lineShown = false
         endShown = false
-        // Driven by the screen's frames and the clock, not a fixed number
-        // of steps: a slow frame doesn't slow the flight, and every frame
-        // shows the plane exactly where it should be.
-        let delay = 0.65, duration = 1.6
-        ticker.run { elapsed in
-            let t = (elapsed - delay) / duration
-            guard t < 1 else {
-                progress = 1
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { endShown = true }
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                SoundFX.ding.play(volume: 0.5)
-                return false
-            }
-            if t > 0 { progress = Self.ease(t) }
-            return true
+        drawPending = true
+        // In case MapKit reports no camera change (already there).
+        drawFallback = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1300))
+            guard !Task.isCancelled, drawPending else { return }
+            startDraw(cache.scene(for: stage), proxy: proxy)
         }
     }
 
-    /// Slow out, quick across, slow in, like a plane leaving and landing.
-    private static func ease(_ t: Double) -> Double {
-        t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+    /// Draws the line and flies the plane over the map, then hands the line
+    /// to the map and drops in the destination.
+    private func startDraw(_ scene: MapScene, proxy: MapProxy) {
+        drawPending = false
+        drawFallback?.cancel()
+        guard let lineID = scene.animatedLineID, let line = scene.lines.first(where: { $0.id == lineID }) else {
+            finishDraw(quietly: true)
+            return
+        }
+        let points = line.points.compactMap { proxy.convert($0.coordinate, to: .local) }
+        guard let route = RouteDraw(points: points, color: line.color, width: line.width) else {
+            finishDraw()
+            return
+        }
+        let id = UUID()
+        drawID = id
+        drawStarted = Date()
+        draw = route
+        drawProgress = 0
+        // Slow out, quick across, slow in, like a plane leaving and landing.
+        withAnimation(.timingCurve(0.45, 0, 0.25, 1, duration: 1.6)) {
+            drawProgress = 1
+        } completion: {
+            if drawID == id, draw != nil, !lineShown { finishDraw() }
+        }
     }
 
-    /// The drawn part of the line, ending exactly under the plane.
-    private func partial(_ points: [GeoPoint]) -> [GeoPoint] {
-        guard progress < 1, let tip = points.along(progress) else { return points }
-        return Array(points.prefix(tip.before)) + [tip.point]
-    }
-
-    private func planePose(_ points: [GeoPoint]) -> (point: GeoPoint, bearing: Double)? {
-        guard let spot = points.along(progress) else { return nil }
-        return (spot.point, spot.bearing)
+    /// The line goes onto the map and the destination drops in.
+    private func finishDraw(quietly: Bool = false) {
+        drawPending = false
+        drawFallback?.cancel()
+        let wasDrawing = draw != nil
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { lineShown = true }
+        if wasDrawing && !quietly {
+            // Keep the drawn line a moment while MapKit draws its own under
+            // it, so there's no blink at the handoff.
+            let id = drawID
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(200))
+                guard drawID == id else { return }
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { draw = nil; drawProgress = 0 }
+            }
+        } else {
+            withTransaction(instant) { draw = nil; drawProgress = 0 }
+        }
+        if quietly {
+            endShown = true
+            return
+        }
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { endShown = true }
+        if wasDrawing {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            SoundFX.ding.play(volume: 0.5)
+        }
     }
 }
 
