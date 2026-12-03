@@ -112,11 +112,14 @@ final class LibraryStore {
 
     private static let maxRecents = 10
 
-    private static var fileURL: URL {
+    private static let fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("library.json")
-    }
+    }()
+
+    /// Writes happen here, one after another, off the main thread.
+    private static let saver = DispatchQueue(label: "Tailwind.library-save", qos: .utility)
 
     init() {
         if let data = try? Data(contentsOf: Self.fileURL),
@@ -321,10 +324,21 @@ final class LibraryStore {
 
     // MARK: Persistence
 
+    /// Waits until queued saves are on disk (before a background run ends
+    /// and iOS suspends the app).
+    func finishSaving() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            Self.saver.async { done.resume() }
+        }
+    }
+
     private func persist() {
+        // Encoding a few saved trips is quick; the atomic file write isn't,
+        // and it ran on the main thread on every save, star tap and price check.
         let snap = Snapshot(trips: trips, recents: recents)
         if let data = try? JSONEncoder().encode(snap) {
-            try? data.write(to: Self.fileURL, options: .atomic)
+            let url = Self.fileURL
+            Self.saver.async { try? data.write(to: url, options: .atomic) }
         }
         WidgetBridge.publish(upcoming)
         Notifier.scheduleTripReminders(for: upcoming)

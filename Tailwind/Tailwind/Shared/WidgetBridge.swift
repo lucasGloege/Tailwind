@@ -29,6 +29,8 @@ enum WidgetBridge {
     static let appGroup = "group.com.lucasgloege.tailwind"
     static let fileName = "board.json"
 
+    private static let writer = DispatchQueue(label: "Tailwind.widget-save", qos: .utility)
+
     static func publish(_ trips: [SavedTrip]) {
         guard let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return }
         let rows = trips.prefix(8).map { trip -> BoardSnapshot.Row in
@@ -60,8 +62,12 @@ enum WidgetBridge {
         }
         let snapshot = BoardSnapshot(rows: Array(rows), updated: Date())
         if let data = try? JSONEncoder().encode(snapshot) {
-            try? data.write(to: dir.appendingPathComponent(fileName), options: .atomic)
-            WidgetCenter.shared.reloadAllTimelines()
+            let url = dir.appendingPathComponent(fileName)
+            // Off the main thread: it runs on every library save.
+            writer.async {
+                try? data.write(to: url, options: .atomic)
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
         cacheLogos(Set(rows.map(\.airline)), in: dir)
     }
