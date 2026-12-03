@@ -44,8 +44,14 @@ enum SoundFX: String {
             Self.warmUp()
             return
         }
-        player.volume = volume
-        player.currentTime = 0
-        player.play()
+        // Off the main thread: play() can reactivate the audio session,
+        // which blocks (AVAudioSession warned about it on every sound).
+        Self.queue.async {
+            player.volume = volume
+            player.currentTime = 0
+            player.play()
+        }
     }
+
+    private static let queue = DispatchQueue(label: "Tailwind.sound", qos: .userInitiated)
 }
