@@ -34,6 +34,11 @@ struct MapScreen<Panel: View>: View {
                 compact(geo)
             }
         }
+        // The keyboard (typing in the airport picker sheet) must not count:
+        // it shrank the panel heights and the map's open space mid-search,
+        // so the next route was framed for a squashed screen and came out
+        // zoomed far in.
+        .ignoresSafeArea(.keyboard)
         .environment(\.mapStage, stage)
     }
 

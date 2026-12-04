@@ -9,6 +9,10 @@ Flights, built in SwiftUI with no server. TestFlight only.
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as
   it glides, and routes are framed closer in
+- Picking a destination plays in order: the panel settles at half
+  height, the map moves to show both ends, then the line draws
+- Routes no longer come out zoomed far in after typing in the airport
+  picker
 - Trips shows watched trips in the same big rows as results and Search:
   airline logo, dates and price, the route and the times
 - Typing in the airport picker no longer lags, and saving happens in the
