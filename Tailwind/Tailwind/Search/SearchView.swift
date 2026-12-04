@@ -430,7 +430,8 @@ struct SearchView: View {
                 status: status.0,
                 statusColor: status.1,
                 open: { path.append(.summary(trip.query, trip.flights)) },
-                remove: nil
+                remove: nil,
+                zoomID: trip.flights.last?.id
             ))
         }
         for (i, recent) in library.recents.enumerated() where rows.count < 6 {

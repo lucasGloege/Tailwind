@@ -172,6 +172,7 @@ struct AskView: View {
                     } open: {
                         path.append(.summary(option.query, option.flights))
                     }
+                    .zoomSource(id: option.flights.last?.id ?? option.id.uuidString)
                 }
             }
         case let .ballpark(picture, destination):

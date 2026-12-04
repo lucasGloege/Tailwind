@@ -25,6 +25,8 @@ struct RecentSavedList: View {
         let open: () -> Void
         /// Recent searches can be removed; saved trips are removed from Saved.
         let remove: (() -> Void)?
+        /// A saved trip's last flight id: its trip screen zooms out of this row.
+        var zoomID: String? = nil
     }
 
     let rows: [Row]
@@ -44,6 +46,7 @@ struct RecentSavedList: View {
                 }
                 Button(action: row.open) { line(row) }
                     .buttonStyle(PressableStyle(scale: 0.99))
+                    .modifier(OptionalZoomSource(id: row.zoomID))
                     .contextMenu {
                         if let remove = row.remove {
                             Button("Remove", systemImage: "trash", role: .destructive, action: remove)
@@ -96,5 +99,14 @@ struct RecentSavedList: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Marks a row as a zoom source only when it opens a trip screen.
+private struct OptionalZoomSource: ViewModifier {
+    let id: String?
+
+    func body(content: Content) -> some View {
+        if let id { content.zoomSource(id: id) } else { content }
     }
 }
