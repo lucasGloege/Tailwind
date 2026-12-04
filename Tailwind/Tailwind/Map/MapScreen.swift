@@ -146,14 +146,17 @@ struct MapScreen<Panel: View>: View {
             withAnimation(.easeInOut(duration: 0.3)) { prefs.settings.mapSatellite.toggle() }
         } label: {
             Image(systemName: prefs.settings.mapSatellite ? "map.fill" : "globe.americas.fill")
+                // A soft blur crossfade between the two icons, on the icon
+                // only: on the glass, it re-rendered the glass mid-swap.
+                .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect(.regular, in: Circle())
-                // A soft blur crossfade between the two icons.
-                .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
+                // Interactive glass does its own press; a scaling button
+                // style on top made the glass update twice a frame.
+                .glassEffect(.regular.interactive(), in: Circle())
         }
-        .buttonStyle(PressableStyle(scale: 0.92))
+        .buttonStyle(.plain)
         .accessibilityLabel(prefs.settings.mapSatellite ? "Show map" : "Show satellite")
         .sensoryFeedback(.selection, trigger: prefs.settings.mapSatellite)
     }

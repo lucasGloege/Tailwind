@@ -120,7 +120,9 @@ struct GlassIconButton: View {
                 .frame(width: 36, height: 36)
                 .glassEffect(.regular.interactive(), in: Circle())
         }
-        .buttonStyle(PressableStyle(scale: 0.9))
+        // Interactive glass presses on its own; PressableStyle's scale on
+        // top made the glass update twice a frame.
+        .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 }
