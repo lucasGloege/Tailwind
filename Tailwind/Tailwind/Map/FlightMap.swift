@@ -478,19 +478,29 @@ struct FlightMap: View {
     /// Moves the camera and replays the route drawing for a new scene.
     private func apply(_ scene: MapScene, animated: Bool, proxy: MapProxy) {
         finishDraw(quietly: true)
-        withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
-            position = framed(scene)
-        }
         guard scene.animatedLineID != nil, animated, !reduceMotion else {
+            withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
+                position = framed(scene)
+            }
             lineShown = true
             endShown = true
             return
         }
+        // A new route plays in three beats, one after another: the picker
+        // closes and the panel settles at half height, then the camera
+        // moves to show both ends, then the line draws. All at once, the
+        // drawing was nearly over before you could see it.
         lineShown = false
         endShown = false
-        drawPending = true
-        // In case MapKit reports no camera change (already there).
         drawFallback = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            drawPending = true
+            withAnimation(.smooth(duration: 1.0)) {
+                position = framed(cache.scene(for: stage))
+            }
+            // The draw starts when the camera lands (onMapCameraChange);
+            // this is in case MapKit reports no change (already there).
             try? await Task.sleep(for: .milliseconds(1300))
             guard !Task.isCancelled, drawPending else { return }
             startDraw(cache.scene(for: stage), proxy: proxy)
