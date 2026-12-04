@@ -23,6 +23,7 @@ Flights, built in SwiftUI with no server. TestFlight only.
   above the panel
 - The Apple Maps logo and Legal link sit just above the panel Search
   opens with, instead of floating mid-map
+- In the airport picker, the return key picks the top row (marked ↩)
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
 

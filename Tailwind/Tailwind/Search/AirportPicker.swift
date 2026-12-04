@@ -67,6 +67,7 @@ struct AirportPicker: View {
                                     Text(airport.name)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(2)
+                                    returnMark(.airport(airport.code))
                                 }
                                 .foregroundStyle(.primary)
                             }
@@ -96,6 +97,7 @@ struct AirportPicker: View {
                                                 .lineLimit(1)
                                         }
                                     }
+                                    returnMark(.place(completion))
                                 }
                                 .foregroundStyle(.primary)
                             }
@@ -121,6 +123,9 @@ struct AirportPicker: View {
                 search(text)
                 places.query = text
             }
+            // Return picks the top row ("Raleigh" ↩ → RDU), like Apple Maps;
+            // that row shows a small return mark so you know what you'll get.
+            .onSubmit(of: .search) { pickTop() }
             .alert("No airport nearby", isPresented: Binding(get: { noAirport != nil }, set: { if !$0 { noAirport = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -149,6 +154,7 @@ struct AirportPicker: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                 }
+                returnMark(.area(choice))
             }
             .foregroundStyle(.primary)
         }
@@ -171,6 +177,42 @@ struct AirportPicker: View {
             if let choice = AirportChoice.place(place, nearTo: near) {
                 pick(choice)
             }
+        }
+    }
+
+    /// What return picks: the first row of the list, top to bottom.
+    private enum Top: Equatable {
+        case area(AirportChoice), airport(String), place(MKLocalSearchCompletion)
+    }
+
+    private var top: Top? {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
+        if let first = areas.first { return .area(first) }
+        if let first = results.first { return .airport(first.code) }
+        if let first = suggestions.first { return .place(first) }
+        return nil
+    }
+
+    private func pickTop() {
+        guard resolving == nil else { return }
+        switch top {
+        case .area(let choice): pick(choice)
+        case .airport(let code):
+            if let airport = results.first(where: { $0.code == code }) { pick(AirportChoice(airport)) }
+        case .place(let completion): resolve(completion)
+        case nil: break
+        }
+    }
+
+    /// The small return mark on the row return would pick.
+    @ViewBuilder
+    private func returnMark(_ row: Top) -> some View {
+        if top == row {
+            Spacer(minLength: 8)
+            Image(systemName: "return")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.tertiary)
+                .accessibilityHidden(true)
         }
     }
 
