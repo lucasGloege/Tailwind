@@ -970,7 +970,12 @@ private struct PriceHistoryCard: View {
         .chartYScale(domain: (min(low, trip.targetPrice ?? low) - pad)...(high + pad))
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                // All checks on one day: label by time, or every label reads "Dec 10".
+                if sameDay {
+                    AxisValueLabel(format: .dateTime.hour().minute())
+                } else {
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                }
             }
         }
         .chartYAxis {
@@ -981,6 +986,11 @@ private struct PriceHistoryCard: View {
                 }
             }
         }
+    }
+
+    private var sameDay: Bool {
+        guard let first = points.first?.date, let last = points.last?.date else { return true }
+        return Calendar.current.isDate(first, inSameDayAs: last)
     }
 
     private func stat(_ label: String, _ value: Double?) -> some View {

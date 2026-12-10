@@ -62,6 +62,9 @@ public actor FlightSearchClient {
             config.protocolClasses = protocolClasses + (config.protocolClasses ?? [])
         }
         config.timeoutIntervalForRequest = 30
+        // The request timeout only covers gaps between bytes, so a page that
+        // trickles in could hang a search for many minutes. Cap the whole load.
+        config.timeoutIntervalForResource = 60
         config.httpAdditionalHeaders = [
             "User-Agent": userAgent,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
