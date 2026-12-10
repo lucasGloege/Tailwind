@@ -452,7 +452,7 @@ struct TicketTear: View {
 extension Theme {
     /// Comfortable reading width for single-column screens on wide displays.
     static let readableWidth: CGFloat = 640
-    /// Gap between the two columns on wide screens — straddles the fold on iPhone Duo.
+    /// Gap between the two columns on wide screens.
     static let columnGap: CGFloat = 48
     /// Grid that shows 2 tiles on a phone and 3–4 on iPhone Duo.
     static let tileColumns = [GridItem(.adaptive(minimum: 152), spacing: 12)]

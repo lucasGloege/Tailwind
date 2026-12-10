@@ -55,8 +55,18 @@ struct MapScreen<Panel: View>: View {
 
     // MARK: Phone
 
+    /// The panel's heights. Folded like a laptop (held tall, bent at the
+    /// hinge), the half-height panel stops just below the fold, so the map
+    /// gets the top half and the panel the bottom one.
+    private func heights(_ geo: GeometryProxy) -> PanelHeights {
+        guard let fold = fold(geo), fold.isBent, fold.frame.width > fold.frame.height else {
+            return PanelHeights(geo)
+        }
+        return PanelHeights(geo, medium: geo.size.height - fold.frame.maxY)
+    }
+
     private func height(_ d: PanelDetent, in geo: GeometryProxy) -> CGFloat {
-        PanelHeights(geo)(d)
+        heights(geo)(d)
     }
 
     private func compact(_ geo: GeometryProxy) -> some View {
@@ -98,7 +108,7 @@ struct MapScreen<Panel: View>: View {
 
             // The panel lives in its own view so dragging it re-renders
             // only the panel, never the map or this screen.
-            PanelSheet(detent: $detent, heights: PanelHeights(geo),
+            PanelSheet(detent: $detent, heights: heights(geo),
                        content: panel().environment(\.horizontalSizeClass, .compact))
         }
     }
@@ -109,16 +119,20 @@ struct MapScreen<Panel: View>: View {
         // The map starts just behind the column's right edge (instead of
         // filling the screen with a padded safe area) so the globe camera,
         // which MapKit centers in the map's frame, lands in the open space.
+        // Bent like a book, the column fills the page left of the fold and
+        // the map the page right of it, neither running into the crease.
         let fullWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
-        let column = columnWidth(geo)
-        let mapStart = geo.safeAreaInsets.leading + 12 + column - 40
+        let fold = fold(geo).flatMap { $0.frame.height > $0.frame.width ? $0 : nil }
+        let column = columnWidth(geo, fold: fold)
+        let bentAt = fold.flatMap { $0.isBent && column == $0.frame.minX - 12 ? $0.frame.maxX : nil }
+        let mapStart = geo.safeAreaInsets.leading + (bentAt ?? (12 + column - 40))
         return ZStack(alignment: .leading) {
             Theme.background.ignoresSafeArea()
 
             Color.clear
                 .overlay(alignment: .trailing) {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
-                        .safeAreaPadding(.leading, 52)
+                        .safeAreaPadding(.leading, bentAt == nil ? 52 : 12)
                         .safeAreaPadding(.trailing, geo.safeAreaInsets.trailing)
                         .safeAreaPadding(.vertical, 12)
                         .frame(width: max(240, fullWidth - mapStart))
@@ -148,9 +162,35 @@ struct MapScreen<Panel: View>: View {
     }
 
     /// About 40% of the open screen: room for full city names on the ticket
-    /// without crowding the map.
-    private func columnWidth(_ geo: GeometryProxy) -> CGFloat {
-        min(520, max(400, geo.size.width * 0.4))
+    /// without crowding the map. It always ends before the fold, and
+    /// reaches it when the screen is bent there.
+    private func columnWidth(_ geo: GeometryProxy, fold: Fold?) -> CGFloat {
+        let usual = min(520, max(400, geo.size.width * 0.4))
+        guard let fold else { return usual }
+        // The column starts 12 points in; the fold's frame already keeps
+        // a margin either side of the crease.
+        let toFold = fold.frame.minX - 12
+        guard toFold >= 320 else { return usual }
+        return fold.isBent ? toFold : min(usual, toFold)
+    }
+
+    // MARK: Fold
+
+    /// Where the screen folds, in this view's coordinates (the frame
+    /// includes a margin either side of the crease), and whether it's
+    /// bent there right now rather than lying flat.
+    struct Fold {
+        let frame: CGRect
+        let isBent: Bool
+    }
+
+    /// The fold, from iOS 27.1. Nil on screens that don't fold, on the
+    /// Duo's outer screen, and before 27.1.
+    private func fold(_ geo: GeometryProxy) -> Fold? {
+        guard #available(iOS 27.1, *),
+              let region = geo.reservedRegions(kind: .division, options: .includeInactive).first
+        else { return nil }
+        return Fold(frame: region.frame, isBent: region.isActive)
     }
 
     // MARK: Map / Satellite
@@ -237,10 +277,11 @@ struct MapViewport: Equatable {
 struct PanelHeights {
     let low: CGFloat, medium: CGFloat, high: CGFloat
 
-    init(_ geo: GeometryProxy) {
+    /// `medium` overrides the half-height default (iPhone Duo folded).
+    init(_ geo: GeometryProxy, medium: CGFloat? = nil) {
         let full = geo.size.height
         low = 200
-        medium = max(320, full * 0.5)
+        self.medium = medium.map { min(full - 120, max(320, $0)) } ?? max(320, full * 0.5)
         high = full - 12
     }
 
