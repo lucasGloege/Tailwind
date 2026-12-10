@@ -89,6 +89,16 @@ public enum MaxStops: Int, Sendable, Hashable, CaseIterable, Codable {
 
     /// Zero-based stop ceiling for `tfs` field 3.5; `nil` = unconstrained.
     var tfsValue: UInt64? { self == .any ? nil : UInt64(rawValue - 1) }
+
+    /// Most stops a flight may make; `nil` = any number.
+    public var limit: Int? { self == .any ? nil : rawValue - 1 }
+
+    /// Google usually applies the limit itself; this backs it up, since a
+    /// stop limit the page ignored would show flights you asked to skip.
+    public func allows(_ flight: Flight) -> Bool {
+        guard let limit else { return true }
+        return flight.stops <= limit
+    }
 }
 
 public struct Passengers: Sendable, Hashable, Codable {
@@ -284,6 +294,14 @@ extension LocalDate {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         return calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? .distantPast
+    }
+
+    /// The date `days` later (or earlier, when negative).
+    public func addingDays(_ days: Int) -> LocalDate {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let date = calendar.date(byAdding: .day, value: days, to: utcStart) ?? utcStart
+        return LocalDate(date, timeZone: TimeZone(identifier: "UTC")!)
     }
 
     /// Whole days from this date to `other` (negative if earlier).
