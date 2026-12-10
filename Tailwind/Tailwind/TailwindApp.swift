@@ -81,8 +81,10 @@ struct RootView: View {
                 MapScreen(stage: searchStage, initial: .low) {
                     NavigationStack(path: $searchPath) {
                         SearchView(model: search, path: $searchPath)
+                            .mapPanelContent()
                             .navigationDestination(for: Route.self) { route in
                                 destination(route)
+                                    .mapPanelContent()
                                     .toolbar { if searchPath.count > 1 { closeButton { searchPath = [] } } }
                             }
                     }
@@ -100,8 +102,10 @@ struct RootView: View {
                 MapScreen(stage: tripsStage) {
                     NavigationStack(path: $savedPath) {
                         SavedView(path: $savedPath)
+                            .mapPanelContent()
                             .navigationDestination(for: Route.self) { route in
                                 destination(route)
+                                    .mapPanelContent()
                                     .toolbar { if savedPath.count > 1 { closeButton { savedPath = [] } } }
                             }
                     }

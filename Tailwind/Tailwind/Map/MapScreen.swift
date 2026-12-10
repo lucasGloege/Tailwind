@@ -121,8 +121,11 @@ struct MapScreen<Panel: View>: View {
             panel()
                 .environment(\.horizontalSizeClass, .compact)
                 .environment(\.panelDetent, .high)
+                .environment(\.inMapColumn, true)
                 // The sideways tab bar adds a trailing safe area that was
                 // squeezing the column's content into its left two thirds.
+                // This stops it at the column; the navigation stack inside
+                // still inherits it from UIKit, which mapPanelContent() undoes.
                 .ignoresSafeArea(.container, edges: .horizontal)
                 .frame(width: column)
                 .frame(maxHeight: .infinity)
@@ -182,6 +185,30 @@ extension EnvironmentValues {
     /// How tall the panel is right now (`.high` for the Duo column).
     @Entry var panelDetent: PanelDetent = .medium
     @Entry var requestPanelDetent = PanelRequest { _ in }
+    /// Inside the side column of the wide layout (iPhone Duo open).
+    @Entry var inMapColumn = false
+}
+
+extension View {
+    /// For each screen of a navigation stack shown in a map panel. In the
+    /// Duo's side column the stack inherits the sideways tab bar's trailing
+    /// safe area from UIKit (about 84 points) even though the column ends
+    /// far from it, which laid every screen out a quarter narrower than the
+    /// column and truncated city names, times and flight details. Ignoring
+    /// it lets the screens use the column's full width.
+    func mapPanelContent() -> some View {
+        modifier(MapPanelContent())
+    }
+}
+
+private struct MapPanelContent: ViewModifier {
+    @Environment(\.inMapColumn) private var inColumn
+
+    func body(content: Content) -> some View {
+        // Edges, not an if/else, so the screen keeps its identity (and
+        // state) when the Duo folds or unfolds.
+        content.ignoresSafeArea(.container, edges: inColumn ? .horizontal : [])
+    }
 }
 
 // MARK: - Panel

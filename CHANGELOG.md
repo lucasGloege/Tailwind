@@ -5,6 +5,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- On iPhone Duo open, the side column uses its full width: city names,
+  times and flight details no longer cut off a quarter of the way early
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as
