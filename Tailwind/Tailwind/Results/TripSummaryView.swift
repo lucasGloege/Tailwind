@@ -1,19 +1,39 @@
+import Charts
 import FlightKit
 import SwiftUI
 
 /// The chosen itinerary: boarding-pass header, a timeline per flight, Book.
 struct TripSummaryView: View {
     let query: FlightQuery
-    /// One flight for one-way; outbound + return for round trip.
-    let flights: [Flight]
+    /// The flights this screen was opened with.
+    private let openedFlights: [Flight]
+
+    init(query: FlightQuery, flights: [Flight], embedded: Bool = false) {
+        self.query = query
+        self.openedFlights = flights
+        self.embedded = embedded
+    }
 
     @Environment(\.openURL) private var openURL
     @Environment(LibraryStore.self) private var library
 
-    private var isSaved: Bool { library.isSaved(flights) }
+    /// The saved trip, once found: a route watch swaps its flights at each
+    /// check, so after that it's followed by id rather than by flights.
+    @State private var tripID: UUID?
+
     private var savedTrip: SavedTrip? {
-        let key = SavedTrip.key(flights)
+        if let tripID, let trip = library.trip(tripID) { return trip }
+        let key = SavedTrip.key(openedFlights)
         return library.trips.first { $0.key == key }
+    }
+
+    private var isSaved: Bool { savedTrip != nil }
+
+    /// One flight for one-way; outbound + return for round trip. A route
+    /// watch shows whichever flights are cheapest now.
+    private var flights: [Flight] {
+        if let trip = savedTrip, trip.watchesRoute, !trip.flights.isEmpty { return trip.flights }
+        return openedFlights
     }
 
     /// The last pick carries the trip total (return prices are round-trip
@@ -83,7 +103,12 @@ struct TripSummaryView: View {
         } message: {
             Text("We'll let you know when the trip costs this much or less.")
         }
-        .onAppear { stage?.show(flights) }
+        .onAppear {
+            stage?.show(flights)
+            tripID = savedTrip?.id
+        }
+        .onChange(of: savedTrip?.id) { _, id in if let id { tripID = id } }
+        .onChange(of: flights.map(\.id)) { stage?.show(flights) }
     }
 
     /// Title, pass, Trip Tip, controls and facts. The map lives behind the panel.
@@ -102,7 +127,10 @@ struct TripSummaryView: View {
             .padding(.top, 4)
 
             details
-            if let trip = savedTrip { tripControls(trip) }
+            if let trip = savedTrip {
+                PriceHistoryCard(trip: trip)
+                tripControls(trip)
+            }
             goodToKnow
         }
         .padding(.horizontal, Theme.screenPadding)
@@ -149,6 +177,21 @@ struct TripSummaryView: View {
             .frame(minHeight: 56)
 
             if !trip.isBooked {
+                Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, Theme.cardPadding)
+                Toggle(isOn: Binding(get: { trip.watchesRoute }, set: { on in
+                    withAnimation(Theme.spring) { library.setTracksRoute(trip.id, on) }
+                })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Any flight these days")
+                        Text(routeCaption(trip))
+                            .font(.caption)
+                            .foregroundStyle(trip.unavailable && !trip.watchesRoute ? Theme.warning : Theme.secondary)
+                    }
+                }
+                .tint(Theme.accent)
+                .padding(.horizontal, Theme.cardPadding)
+                .frame(minHeight: 56)
+
                 Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, Theme.cardPadding)
                 Menu {
                     let base = trip.currentPrice ?? 0
@@ -198,6 +241,16 @@ struct TripSummaryView: View {
             }
         }
         .card()
+    }
+
+    private func routeCaption(_ trip: SavedTrip) -> String {
+        if trip.watchesRoute {
+            if trip.unavailable { return "No flights found on these dates at the last check" }
+            let names = trip.flights.compactMap { f in f.legs.first.map { "\($0.airlineCode) \($0.flightNumber)" } }
+            return names.isEmpty ? "Follows the cheapest flight" : "Follows the cheapest flight, now \(names.joined(separator: " + "))"
+        }
+        if trip.unavailable { return "This flight is gone. Turn on to follow the cheapest one" }
+        return "Off: watches only this flight"
     }
 
     // MARK: Good to know
@@ -841,5 +894,100 @@ private struct FlightTimelineCard: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(flagged ? Theme.warningSoft : Theme.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+/// The saved trip's price at every check, with its low and high.
+private struct PriceHistoryCard: View {
+    let trip: SavedTrip
+
+    private var points: [PricePoint] { trip.history }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Price history").font(.subheadline.weight(.semibold))
+                Spacer()
+                if let change = trip.priceChange {
+                    Text("\(change < 0 ? "▼" : "▲") \(Format.price(abs(change), currency: trip.currency)) since saved")
+                        .font(.footnote.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(change < 0 ? Theme.priceDown : Theme.priceUp)
+                }
+            }
+
+            if points.count >= 2 {
+                chart.frame(height: 110)
+                HStack {
+                    stat("Low", points.map(\.price).min())
+                    Spacer()
+                    stat("High", points.map(\.price).max())
+                    Spacer()
+                    Text("\(points.count) checks")
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondary)
+                }
+            } else {
+                Text(trip.isBooked
+                     ? "Prices stop being checked once a trip is booked."
+                     : "The price is checked a few times a day; the chart builds from there.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(Theme.cardPadding)
+        .card()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var chart: some View {
+        let prices = points.map(\.price)
+        let low = prices.min() ?? 0, high = prices.max() ?? 0
+        let pad = max((high - low) * 0.2, 5)
+        return Chart {
+            ForEach(points, id: \.date) { p in
+                AreaMark(x: .value("Checked", p.date),
+                         yStart: .value("Floor", low - pad),
+                         yEnd: .value("Price", p.price))
+                    .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.25), .clear],
+                                                    startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.stepEnd)
+                LineMark(x: .value("Checked", p.date), y: .value("Price", p.price))
+                    .foregroundStyle(Theme.accent)
+                    .interpolationMethod(.stepEnd)
+            }
+            if let last = points.last {
+                PointMark(x: .value("Checked", last.date), y: .value("Price", last.price))
+                    .foregroundStyle(Theme.accent)
+                    .symbolSize(40)
+            }
+            if let target = trip.targetPrice {
+                RuleMark(y: .value("Target", target))
+                    .foregroundStyle(Theme.priceDown.opacity(0.7))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+        }
+        .chartYScale(domain: (min(low, trip.targetPrice ?? low) - pad)...(high + pad))
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine().foregroundStyle(Theme.hairline)
+                if let v = value.as(Double.self) {
+                    AxisValueLabel(Format.price(v, currency: trip.currency))
+                }
+            }
+        }
+    }
+
+    private func stat(_ label: String, _ value: Double?) -> some View {
+        HStack(spacing: 4) {
+            Text(label).foregroundStyle(Theme.secondary)
+            Text(value.map { Format.price($0, currency: trip.currency) } ?? "—").monospacedDigit()
+        }
+        .font(.caption)
     }
 }
