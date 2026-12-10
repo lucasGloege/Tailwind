@@ -93,10 +93,7 @@ struct MapScreen<Panel: View>: View {
                         .safeAreaPadding(.top, geo.safeAreaInsets.top)
                         .safeAreaPadding(.bottom, lowInset)
                         .environment(\.mapFocusOffset, focus)
-                        .environment(\.mapViewport, MapViewport(
-                            width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
-                            mediumHeight: screen - geo.safeAreaInsets.top - shift,
-                            lowHeight: screen - geo.safeAreaInsets.top - lowInset))
+                        .environment(\.mapViewport, compactViewport(geo, screen: screen, shift: shift, lowInset: lowInset))
                 }
                 .ignoresSafeArea()
 
@@ -113,6 +110,20 @@ struct MapScreen<Panel: View>: View {
         }
     }
 
+    private func compactViewport(_ geo: GeometryProxy, screen: CGFloat, shift: CGFloat, lowInset: CGFloat) -> MapViewport {
+        let width = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+        let medium = screen - geo.safeAreaInsets.top - shift
+        var viewport = MapViewport(width: width, mediumHeight: medium,
+                                   lowHeight: screen - geo.safeAreaInsets.top - lowInset)
+        // iPhone Duo held tall: fit long routes above the half-height panel.
+        if hSize == .regular {
+            viewport.frame = CGSize(width: width, height: screen)
+            viewport.visible = CGRect(x: geo.safeAreaInsets.leading, y: geo.safeAreaInsets.top,
+                                      width: geo.size.width, height: medium)
+        }
+        return viewport
+    }
+
     // MARK: Wide (iPhone Duo open)
 
     private func wide(_ geo: GeometryProxy) -> some View {
@@ -126,16 +137,25 @@ struct MapScreen<Panel: View>: View {
         let column = columnWidth(geo, fold: fold)
         let bentAt = fold.flatMap { $0.isBent && column == $0.frame.minX - 12 ? $0.frame.maxX : nil }
         let mapStart = geo.safeAreaInsets.leading + (bentAt ?? (12 + column - 40))
+        let mapWidth = max(240, fullWidth - mapStart)
+        let fullHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        // The map's own padding: clear of the column, or of the crease.
+        let leadingPad: CGFloat = bentAt == nil ? 52 : 12
         return ZStack(alignment: .leading) {
             Theme.background.ignoresSafeArea()
 
             Color.clear
                 .overlay(alignment: .trailing) {
                     FlightMap(stage: stage, satellite: prefs.settings.mapSatellite)
-                        .safeAreaPadding(.leading, bentAt == nil ? 52 : 12)
+                        .safeAreaPadding(.leading, leadingPad)
                         .safeAreaPadding(.trailing, geo.safeAreaInsets.trailing)
                         .safeAreaPadding(.vertical, 12)
-                        .frame(width: max(240, fullWidth - mapStart))
+                        .environment(\.mapViewport, MapViewport(
+                            frame: CGSize(width: mapWidth, height: fullHeight),
+                            visible: CGRect(x: leadingPad, y: geo.safeAreaInsets.top + 12,
+                                            width: mapWidth - leadingPad - geo.safeAreaInsets.trailing,
+                                            height: geo.size.height - 24)))
+                        .frame(width: mapWidth)
                 }
                 .ignoresSafeArea()
 
@@ -252,6 +272,11 @@ struct MapViewport: Equatable {
     var width: CGFloat = 0
     var mediumHeight: CGFloat = 0
     var lowHeight: CGFloat = 0
+    /// iPhone Duo only (empty elsewhere): the map's frame, and the part of
+    /// it you can see, in the frame's coordinates. Globe views of long
+    /// routes are fitted into it.
+    var frame: CGSize = .zero
+    var visible: CGRect = .zero
 }
 
 /// The panel's three resting heights for a screen size.

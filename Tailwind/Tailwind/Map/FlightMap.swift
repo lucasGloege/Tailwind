@@ -437,6 +437,12 @@ struct FlightMap: View {
         .onDisappear { finishDraw(quietly: true) }
         .onChange(of: scene.key) { apply(cache.scene(for: stage), animated: true, proxy: proxy) }
         // The panel moved: re-aim, without replaying the route.
+        // The Duo's map changed shape (folded, unfolded, turned): re-fit.
+        .onChange(of: viewport) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
+                position = framed(cache.scene(for: stage))
+            }
+        }
         .onChange(of: focusOffset) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
                 position = framed(cache.scene(for: stage))
@@ -457,7 +463,59 @@ struct FlightMap: View {
            let rect = MapScene.shaped(target, into: viewport.mediumHeight, in: viewport) {
             return .rect(rect)
         }
+        if let globe = globeFit(scene) {
+            return globe
+        }
         return aimed(scene.camera)
+    }
+
+    /// On iPhone Duo, a long route's globe view is fitted to the part of the
+    /// map you can see: the fixed distance in MapScene.fit is tuned for a
+    /// phone, and left SFO → JFK running off both sides of the Duo's map
+    /// (under the column and the tab bar). This works out how far away the
+    /// camera has to be for every point to land inside, with a margin, and
+    /// shifts it so the route centers in that part. Nil elsewhere.
+    private func globeFit(_ scene: MapScene) -> MapCameraPosition? {
+        let frame = viewport.frame, visible = viewport.visible
+        guard frame.height > 0, visible.width > 0, visible.height > 0,
+              scene.camera.camera != nil else { return nil }
+        let points = scene.lines.flatMap(\.points) + scene.dots.map(\.point)
+        let sum = points.reduce(SIMD3<Double>(0, 0, 0)) { $0 + $1.unit }
+        guard points.count > 1, (sum * sum).sum() > 1e-9 else { return nil }
+        let center = GeoPoint(unit: sum)
+        // Only the globe views of long routes (see MapScene.fit), not a
+        // lone origin.
+        guard (points.map { center.angle(to: $0) }.max() ?? 0) > 0.3 else { return nil }
+
+        // Looking straight down on `center` from `d` meters up, a point
+        // `x` meters east of it (in the plane the camera faces) lands
+        // f · x / (d + R(1 − cos a)) points from the middle, where MapKit's
+        // view is about 30° tall: f = half the frame's height / tan(15°).
+        let radius = 6_371_000.0
+        let f = Double(frame.height) / 2 / tan(.pi / 12)
+        let c = center.unit
+        let east = SIMD3<Double>(-sin(center.lon * .pi / 180), cos(center.lon * .pi / 180), 0)
+        let north = SIMD3<Double>(-sin(center.lat * .pi / 180) * cos(center.lon * .pi / 180),
+                                  -sin(center.lat * .pi / 180) * sin(center.lon * .pi / 180),
+                                  cos(center.lat * .pi / 180))
+        let halfWidth = Double(visible.width) / 2 * 0.78
+        let halfHeight = Double(visible.height) / 2 * 0.78
+        var distance = 1_000_000.0
+        for point in points {
+            let v = point.unit
+            let x = abs((v * east).sum()) * radius
+            let y = abs((v * north).sum()) * radius
+            let sag = radius * (1 - (v * c).sum())
+            distance = max(distance, x * f / halfWidth - sag, y * f / halfHeight - sag)
+        }
+        distance = min(34_000_000, distance)
+
+        // MapKit centers the camera in the whole frame: move it so the
+        // route lands in the middle of the visible part instead.
+        let metersPerPoint = distance / f
+        let dx = Double(visible.midX - frame.width / 2), dy = Double(visible.midY - frame.height / 2)
+        let moved = c + (east * (-dx) + north * dy) * metersPerPoint / radius
+        return .camera(MapCamera(centerCoordinate: GeoPoint(unit: moved).coordinate, distance: distance))
     }
 
     /// MapKit centers a camera view in the map's full frame, ignoring the
