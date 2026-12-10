@@ -42,13 +42,25 @@ public actor FlightSearchClient {
     static let backoff: [Double] = [0.5, 1.5]
 
     private var session: URLSession
+    /// Extra URL protocols, so tests can answer requests without the network.
+    private let protocolClasses: [AnyClass]
 
     public init() {
-        session = Self.makeSession()
+        protocolClasses = []
+        session = Self.makeSession(protocolClasses: [])
     }
 
-    private static func makeSession() -> URLSession {
+    /// For tests: requests go through these URL protocols first.
+    init(protocolClasses: [AnyClass]) {
+        self.protocolClasses = protocolClasses
+        session = Self.makeSession(protocolClasses: protocolClasses)
+    }
+
+    private static func makeSession(protocolClasses: [AnyClass]) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
+        if !protocolClasses.isEmpty {
+            config.protocolClasses = protocolClasses + (config.protocolClasses ?? [])
+        }
         config.timeoutIntervalForRequest = 30
         config.httpAdditionalHeaders = [
             "User-Agent": userAgent,
@@ -68,7 +80,7 @@ public actor FlightSearchClient {
     /// Drops Google's session cookies (keeps consent). Clears a sticky bot check.
     private func resetCookies() {
         session.invalidateAndCancel()
-        session = Self.makeSession()
+        session = Self.makeSession(protocolClasses: protocolClasses)
     }
 
     // MARK: - Public API
@@ -82,6 +94,7 @@ public actor FlightSearchClient {
         if !query.outboundWindow.isEmpty {
             results.flights = results.flights.filter(query.outboundWindow.allows)
         }
+        results.flights = results.flights.filter(query.maxStops.allows)
         return results
     }
 
@@ -94,6 +107,7 @@ public actor FlightSearchClient {
         if !query.returnWindow.isEmpty {
             results.flights = results.flights.filter(query.returnWindow.allows)
         }
+        results.flights = results.flights.filter(query.maxStops.allows)
         return results
     }
 
@@ -153,7 +167,7 @@ public actor FlightSearchClient {
 
     // MARK: - Internals
 
-    private func validate(_ query: FlightQuery) throws {
+    func validate(_ query: FlightQuery) throws {
         guard !query.origins.isEmpty, !query.destinations.isEmpty else {
             throw FlightSearchError.invalidQuery("Pick where you're flying from and to.")
         }
@@ -174,7 +188,7 @@ public actor FlightSearchClient {
         return (String(decoding: data, as: UTF8.self), response.url)
     }
 
-    private func fetchResults(url: URL, currency: String) async throws -> SearchResults {
+    func fetchResults(url: URL, currency: String) async throws -> SearchResults {
         var reasons: [FlightSearchError] = []
         for attempt in 0..<Self.attempts {
             let (html, finalURL) = try await get(url)

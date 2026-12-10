@@ -262,7 +262,7 @@ struct SearchView: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Times and nearby airports")
+                .accessibilityLabel("Stops, times and nearby airports")
             }
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.primary)
@@ -276,6 +276,7 @@ struct SearchView: View {
 
     private var customOptions: Bool {
         !model.outboundWindow.isEmpty || (model.isRoundTrip && !model.returnWindow.isEmpty) || !model.includeNearby
+            || model.nonstopOnly
     }
 
     private static func day(_ date: Date) -> String {
@@ -521,7 +522,7 @@ struct SearchView: View {
     }
 }
 
-/// Times and nearby airports in one sheet.
+/// Stops, times and nearby airports in one sheet.
 private struct SearchOptionsSheet: View {
     @Bindable var model: SearchModel
     @Environment(\.dismiss) private var dismiss
@@ -529,6 +530,12 @@ private struct SearchOptionsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Toggle("Nonstop only", isOn: $model.nonstopOnly)
+                } footer: {
+                    Text(model.isRoundTrip ? "Both ways, including flights from nearby airports" : "Including flights from nearby airports")
+                }
+
                 Section {
                     NavigationLink {
                         TimeWindowEditor(title: model.isRoundTrip ? "Outbound times" : "Flight times",

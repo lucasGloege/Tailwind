@@ -5,6 +5,12 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- Nonstop only: a switch in Search's options (the sliders button) that
+  keeps flights with stops out of results, returns, nearby airports and
+  saved-trip price checks
+- FlightKit can price a run of dates (the cheapest fare a few days either
+  side of a date), ready for a cheaper-days view. Try it with
+  `swift run tailwind-cli SFO RDU 2026-12-20 --dates 3`
 - Routes on the map show both ends more often: SFO to JFK, SFO to
   London and New York to Sydney no longer cut an airport off on iPhone
   Duo open, and the map re-frames when you switch to satellite
