@@ -458,13 +458,6 @@ extension Theme {
     static let tileColumns = [GridItem(.adaptive(minimum: 152), spacing: 12)]
 }
 
-extension View {
-    /// Caps content at a readable width and centers it; no effect on regular iPhones.
-    func readableWidth(_ width: CGFloat = Theme.readableWidth) -> some View {
-        frame(maxWidth: width).frame(maxWidth: .infinity)
-    }
-}
-
 // MARK: - Pills
 
 extension View {

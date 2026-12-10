@@ -14,6 +14,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   just below the fold
 - On iPhone Duo open, the airport, date, options and travelers sheets
   come up on the left page, next to the ticket, instead of across the fold
+- On iPhone Duo open, single-column screens such as a trip opened from
+  Ask sit on the left page instead of across the fold
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as

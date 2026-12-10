@@ -59,7 +59,7 @@ struct MapScreen<Panel: View>: View {
     /// hinge), the half-height panel stops just below the fold, so the map
     /// gets the top half and the panel the bottom one.
     private func heights(_ geo: GeometryProxy) -> PanelHeights {
-        guard let fold = fold(geo), fold.isBent, fold.frame.width > fold.frame.height else {
+        guard let fold = geo.fold, fold.isBent, !fold.isVertical else {
             return PanelHeights(geo)
         }
         return PanelHeights(geo, medium: geo.size.height - fold.frame.maxY)
@@ -122,7 +122,7 @@ struct MapScreen<Panel: View>: View {
         // Bent like a book, the column fills the page left of the fold and
         // the map the page right of it, neither running into the crease.
         let fullWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
-        let fold = fold(geo).flatMap { $0.frame.height > $0.frame.width ? $0 : nil }
+        let fold = geo.fold.flatMap { $0.isVertical ? $0 : nil }
         let column = columnWidth(geo, fold: fold)
         let bentAt = fold.flatMap { $0.isBent && column == $0.frame.minX - 12 ? $0.frame.maxX : nil }
         let mapStart = geo.safeAreaInsets.leading + (bentAt ?? (12 + column - 40))
@@ -172,25 +172,6 @@ struct MapScreen<Panel: View>: View {
         let toFold = fold.frame.minX - 12
         guard toFold >= 320 else { return usual }
         return fold.isBent ? toFold : min(usual, toFold)
-    }
-
-    // MARK: Fold
-
-    /// Where the screen folds, in this view's coordinates (the frame
-    /// includes a margin either side of the crease), and whether it's
-    /// bent there right now rather than lying flat.
-    struct Fold {
-        let frame: CGRect
-        let isBent: Bool
-    }
-
-    /// The fold, from iOS 27.1. Nil on screens that don't fold, on the
-    /// Duo's outer screen, and before 27.1.
-    private func fold(_ geo: GeometryProxy) -> Fold? {
-        guard #available(iOS 27.1, *),
-              let region = geo.reservedRegions(kind: .division, options: .includeInactive).first
-        else { return nil }
-        return Fold(frame: region.frame, isBent: region.isActive)
     }
 
     // MARK: Map / Satellite
