@@ -3,11 +3,28 @@ import SwiftUI
 
 /// Outbound options (`outbound == nil`) or return options for a chosen outbound.
 struct ResultsView: View {
-    let query: FlightQuery
+    /// Starts as the search you ran; tapping a nearby day swaps the dates.
+    @State private var query: FlightQuery
     let outbound: Flight?
     var includeNearby = false
     /// Shown inside another screen's right pane (iPhone Duo): no nav chrome, no split.
     var embedded = false
+    /// Told when a nearby day is picked, so the Search panel can show the new dates.
+    var onDatesChange: ((FlightQuery) -> Void)?
+
+    init(query: FlightQuery, outbound: Flight?, includeNearby: Bool = false, embedded: Bool = false,
+         onDatesChange: ((FlightQuery) -> Void)? = nil) {
+        _query = State(initialValue: query)
+        self.outbound = outbound
+        self.includeNearby = includeNearby
+        self.embedded = embedded
+        self.onDatesChange = onDatesChange
+    }
+
+    /// Days either side of the search date in the cheaper-days row.
+    static let nearbyDaySpan = 3
+    /// Cheapest fare per departure date, for the same stay length.
+    @State private var dayFares: [LocalDate: DayFare] = [:]
 
     @Environment(UserPrefs.self) private var prefs
     @Environment(LibraryStore.self) private var library
@@ -86,7 +103,7 @@ struct ResultsView: View {
                 }
             }
         }
-        .task {
+        .task(id: query) {
             if case .loading = state { await load() }
         }
         .sensoryFeedback(.success, trigger: savedPing)
@@ -102,6 +119,11 @@ struct ResultsView: View {
                         Text(subtitle).font(.caption).foregroundStyle(Theme.secondary)
                     }
                     .padding(.top, 8)
+                }
+                if showsNearbyDays {
+                    NearbyDaysStrip(days: nearbyDays, selected: query.departureDate, fares: dayFares,
+                                    currency: query.currency, onPick: switchDay)
+                        .transition(.opacity)
                 }
                 if case let .loaded(results) = state {
                     PriceContextBar(prices: results.flights.compactMap(\.price), currency: query.currency)
@@ -473,6 +495,60 @@ struct ResultsView: View {
         return .summary(query, [flight])
     }
 
+    // MARK: Nearby days
+
+    /// Outbound only: the return list belongs to one outbound date.
+    private var nearbyDays: [LocalDate] {
+        let span = Self.nearbyDaySpan
+        let today = LocalDate(Date())
+        return (-span...span).map { query.departureDate.addingDays($0) }.filter { $0 >= today }
+    }
+
+    private var showsNearbyDays: Bool {
+        guard outbound == nil, nearbyDays.count > 1 else { return false }
+        // Hidden until the main search is in, and when every day came up empty.
+        guard case .loaded = state else { return false }
+        return nearbyDays.contains { dayFares[$0] != DayFare.empty }
+    }
+
+    /// Search another departure, keeping the stay length.
+    private func switchDay(_ day: LocalDate) {
+        var q = query
+        if let ret = q.returnDate {
+            q.returnDate = day.addingDays(q.departureDate.days(until: ret))
+        }
+        q.departureDate = day
+        withAnimation(Theme.spring) {
+            query = q
+            state = .loading
+            nearby = []
+            airlineFilter = nil
+            pick = nil
+        }
+        onDatesChange?(q)
+    }
+
+    /// Prices the nearby days not priced yet, two at a time, after the main
+    /// search. A throttled sweep just stops; days it didn't reach show a dash.
+    private func loadNearbyDays() async {
+        let missing = nearbyDays.filter { dayFares[$0] == nil || dayFares[$0] == .loading }
+        guard !missing.isEmpty else { return }
+        for day in missing { dayFares[day] = .loading }
+        do {
+            for try await price in flightClient.searchDates(query, departures: missing) {
+                dayFares[price.departure] = price.price.map(DayFare.price) ?? DayFare.empty
+            }
+        } catch {
+            // Throttled, or the view went away.
+        }
+        if Task.isCancelled {
+            // Another day was picked; its own sweep picks these up.
+            for day in missing where dayFares[day] == .loading { dayFares[day] = nil }
+            return
+        }
+        for day in missing where dayFares[day] == .loading { dayFares[day] = DayFare.empty }
+    }
+
     // MARK: Loading
 
     private func loadNearby(cheapest: Double?) async {
@@ -505,8 +581,16 @@ struct ResultsView: View {
                 results = try await flightClient.searchOutbound(query)
             }
             withAnimation(Theme.spring) { state = .loaded(results) }
+            if outbound == nil {
+                // Results already hold this day's cheapest, so it costs nothing.
+                dayFares[query.departureDate] = results.flights.compactMap(\.price).min()
+                    .map(DayFare.price) ?? DayFare.empty
+            }
             if includeNearby && outbound == nil {
                 await loadNearby(cheapest: results.cheapestFirst.first?.price)
+            }
+            if outbound == nil {
+                await loadNearbyDays()
             }
         } catch is CancellationError {
             // View went away mid-load; it reloads when it comes back.
