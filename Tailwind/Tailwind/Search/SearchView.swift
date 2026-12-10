@@ -597,13 +597,16 @@ private extension View {
     /// On iPhone Duo open, sheets came up 650 points wide and centered
     /// across the fold, the calendar's middle column right on the crease.
     /// From the side column they come up the width of the left page and
-    /// sit on it, next to the ticket they edit. Elsewhere, unchanged.
+    /// sit on it, next to the ticket they edit. They're opaque there: the
+    /// glass showed the orange Search flights button glowing through from
+    /// right underneath. Elsewhere, unchanged.
     @ViewBuilder
     func columnSheet(_ inColumn: Bool) -> some View {
         if inColumn {
             frame(idealWidth: 440)
                 .presentationSizing(.form.fitted(horizontal: true, vertical: false))
                 .presentationPlacement(.leading)
+                .presentationBackground(Theme.card)
         } else {
             self
         }

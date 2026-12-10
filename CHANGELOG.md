@@ -26,6 +26,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   can see, instead of running off under the column and the tab bar
 - In a flight row too narrow for both, the "Cheapest" note goes under
   the times instead of cutting them off
+- On iPhone Duo open, Search's sheets are opaque, so the orange button
+  no longer glows through them
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as
