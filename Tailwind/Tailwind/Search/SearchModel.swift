@@ -14,6 +14,8 @@ final class SearchModel {
     var returnWindow = TimeWindow()
     /// Also look for cheaper flights from/to nearby airports.
     var includeNearby = true
+    /// Only show flights with no stops.
+    var nonstopOnly = false
     var passengers = Passengers()
     var cabin: CabinClass = .economy
     /// The ticket asks for dates only after a destination, and shows Search
@@ -37,6 +39,7 @@ final class SearchModel {
             returnDate: isRoundTrip ? LocalDate(returnDate) : nil,
             passengers: passengers,
             cabin: cabin,
+            maxStops: nonstopOnly ? .nonstop : .any,
             outboundWindow: outboundWindow,
             returnWindow: isRoundTrip ? returnWindow : TimeWindow()
         )
