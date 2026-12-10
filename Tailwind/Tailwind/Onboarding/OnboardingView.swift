@@ -10,6 +10,21 @@ struct OnboardingView: View {
     private let lastStep = 4
 
     var body: some View {
+        // On iPhone Duo open, each step reads like a spread: what it asks on
+        // the left page, where you answer on the right one.
+        FoldPages {
+            spreadLeft
+        } trailing: {
+            spreadRight
+        } single: {
+            singleColumn
+        }
+        .animation(Theme.spring, value: step)
+        .screenBackground()
+        .sensoryFeedback(.impact(weight: .light), trigger: step)
+    }
+
+    private var singleColumn: some View {
         VStack(spacing: 0) {
             if step > 0 {
                 progress
@@ -18,43 +33,133 @@ struct OnboardingView: View {
             }
 
             Group {
-                switch step {
-                case 0: welcome
-                case 1: page(title: "Where do you fly from?",
-                             subtitle: "Pick your home airports. The first one fills in \"From\" automatically.") {
-                        HomeAirportsPicker()
-                    }
-                case 2: page(title: "Your airlines",
-                             subtitle: "Tap them in the order you like them. When the price is close, they float to the top.") {
-                        AirlinePickerGrid()
-                    }
-                case 3: page(title: "Worth a little extra?",
-                             subtitle: "How much more would you pay to fly your airlines instead of the cheapest option?") {
-                        ToleranceEditor().padding(.top, 24)
-                        Spacer()
-                    }
-                default: page(title: "Meet Ask Tailwind",
-                              subtitle: "Plan a trip by just saying it: \"4 days in Raleigh in January.\" Ask searches real prices and saves the one you pick.") {
-                        AskOnboardingStep()
-                        Spacer()
-                    }
+                if step == 0 {
+                    welcome
+                } else {
+                    page(title: title, subtitle: subtitle) { control }
                 }
             }
             .id(step)
-            .transition(.asymmetric(
-                insertion: .move(edge: .trailing).combined(with: .opacity),
-                removal: .move(edge: .leading).combined(with: .opacity)
-            ))
+            .transition(stepTransition)
 
             bottomBar
         }
-        .animation(Theme.spring, value: step)
         .readableWidth(760)
-        .screenBackground()
-        .sensoryFeedback(.impact(weight: .light), trigger: step)
+    }
+
+    // MARK: Two pages (iPhone Duo open)
+
+    private var spreadLeft: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if step > 0 {
+                progress.padding(.top, 12)
+            }
+            Group {
+                if step == 0 {
+                    VStack(spacing: 20) {
+                        Image(systemName: "airplane.departure")
+                            .font(.system(size: 60, weight: .medium))
+                            .foregroundStyle(.tint)
+                        Text("Tailwind")
+                            .font(.system(size: 40, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(title).font(.system(size: 34, weight: .semibold))
+                        Text(subtitle).font(.title3).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+            .id(step)
+            .transition(.opacity)
+            // The same height as the right page's buttons, so both pages
+            // center on the same line.
+            HStack {
+                if step > 0 {
+                    Button("Back") { step -= 1 }
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                forwardButtons.hidden()
+            }
+            .padding(.vertical, 16)
+        }
+        .padding(.horizontal, 24)
+    }
+
+    private var spreadRight: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if step == 0 {
+                    Text("The cheapest way there.\nThe flights you actually want.")
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    // Lines up with the title, below the progress bar.
+                    VStack(alignment: .leading, spacing: 0) { control }
+                        .padding(.top, 44)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+            }
+            .id(step)
+            .transition(stepTransition)
+            HStack {
+                Spacer()
+                forwardButtons
+            }
+            .padding(.vertical, 16)
+        }
+        .padding(.horizontal, 24)
     }
 
     // MARK: Pieces
+
+    private var stepTransition: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: .trailing).combined(with: .opacity),
+            removal: .move(edge: .leading).combined(with: .opacity)
+        )
+    }
+
+    private var title: String {
+        switch step {
+        case 1: "Where do you fly from?"
+        case 2: "Your airlines"
+        case 3: "Worth a little extra?"
+        default: "Meet Ask Tailwind"
+        }
+    }
+
+    private var subtitle: String {
+        switch step {
+        case 1: "Pick your home airports. The first one fills in \"From\" automatically."
+        case 2: "Tap them in the order you like them. When the price is close, they float to the top."
+        case 3: "How much more would you pay to fly your airlines instead of the cheapest option?"
+        default: "Plan a trip by just saying it: \"4 days in Raleigh in January.\" Ask searches real prices and saves the one you pick."
+        }
+    }
+
+    /// Where you answer the step.
+    @ViewBuilder
+    private var control: some View {
+        switch step {
+        case 1:
+            HomeAirportsPicker()
+        case 2:
+            AirlinePickerGrid()
+        case 3:
+            ToleranceEditor().padding(.top, 24)
+            Spacer()
+        default:
+            AskOnboardingStep()
+            Spacer()
+        }
+    }
 
     private var welcome: some View {
         VStack(spacing: 20) {
@@ -102,24 +207,30 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if step == 1 || step == 2 {
-                Button("Skip") { step += 1 }
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 12)
-            }
-            Button {
-                if step < lastStep { step += 1 } else { onFinish() }
-            } label: {
-                Text(buttonTitle)
-                    .font(.headline)
-                    .padding(.horizontal, 24)
-                    .contentTransition(.numericText())
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .fixedSize()
+            forwardButtons
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
+    }
+
+    /// Skip (where a step can be skipped) and Continue.
+    @ViewBuilder
+    private var forwardButtons: some View {
+        if step == 1 || step == 2 {
+            Button("Skip") { step += 1 }
+                .foregroundStyle(.secondary)
+                .padding(.trailing, 12)
+        }
+        Button {
+            if step < lastStep { step += 1 } else { onFinish() }
+        } label: {
+            Text(buttonTitle)
+                .font(.headline)
+                .padding(.horizontal, 24)
+                .contentTransition(.numericText())
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .fixedSize()
     }
 
     private var buttonTitle: String {

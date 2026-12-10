@@ -11,6 +11,36 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - FlightKit can price a run of dates (the cheapest fare a few days either
   side of a date), ready for a cheaper-days view. Try it with
   `swift run tailwind-cli SFO RDU 2026-12-20 --dates 3`
+- Routes on the map show both ends more often: SFO to JFK, SFO to
+  London and New York to Sydney no longer cut an airport off on iPhone
+  Duo open, and the map re-frames when you switch to satellite
+- On iPhone Duo open, the side column drags down like the panel does
+  when closed, showing more of the map
+- On iPhone Duo open, the side column uses its full width: city names,
+  times and flight details no longer cut off a quarter of the way early
+- iPhone Duo held tall gets the map with the panel below it, like a
+  phone, instead of a side column that left the map a sliver
+- iPhone Duo folded like a book puts the panel on the left page and the
+  map on the right; folded like a laptop, the half-height panel stops
+  just below the fold
+- On iPhone Duo open, the airport, date, options and travelers sheets
+  come up on the left page, next to the ticket, instead of across the fold
+- On iPhone Duo open, single-column screens such as a trip opened from
+  Ask sit on the left page instead of across the fold
+- Settings on iPhone Duo open: the list on the left page, the setting
+  you tap on the right
+- Ask on iPhone Duo open: the intro and suggestions stay on the left
+  page while the conversation runs on the right
+- Setup on iPhone Duo open reads like a spread: each question on the
+  left page, where you answer it on the right
+- On iPhone Duo, long routes on the globe fit the part of the map you
+  can see, instead of running off under the column and the tab bar
+- In a flight row too narrow for both, the "Cheapest" note goes under
+  the times instead of cutting them off
+- On iPhone Duo open, Search's sheets are opaque, so the orange button
+  no longer glows through them
+- iPhone Duo closed and turned sideways, or held tall, frames long routes
+  in the strip of map above the panel instead of behind it
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as
