@@ -5,6 +5,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- On iPhone Duo open, the side column drags down like the panel does
+  when closed, showing more of the map
 - On iPhone Duo open, the side column uses its full width: city names,
   times and flight details no longer cut off a quarter of the way early
 - iPhone Duo held tall gets the map with the panel below it, like a

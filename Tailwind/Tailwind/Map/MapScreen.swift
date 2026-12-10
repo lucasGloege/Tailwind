@@ -115,14 +115,17 @@ struct MapScreen<Panel: View>: View {
         let medium = screen - geo.safeAreaInsets.top - shift
         var viewport = MapViewport(width: width, mediumHeight: medium,
                                    lowHeight: screen - geo.safeAreaInsets.top - lowInset)
-        // iPhone Duo held tall, or closed and turned sideways: fit long
-        // routes above the half-height panel. A phone-tuned globe view put
-        // the route behind the panel there (the closed Duo showed Mexico).
-        if hSize == .regular || width > screen {
+        // Long routes on the globe are fitted above the half-height panel
+        // (FlightMap.globeFit). A fixed, phone-tuned distance put the route
+        // behind the panel on the closed Duo turned sideways (it showed
+        // Mexico) and ran its ends off the sides elsewhere.
+        do {
+            let screenOrigin = geo.frame(in: .global).origin
+            let mapX = screenOrigin.x - geo.safeAreaInsets.leading, mapY = screenOrigin.y - geo.safeAreaInsets.top
             viewport.frame = CGSize(width: width, height: screen)
-            viewport.safe = CGRect(x: 0, y: geo.safeAreaInsets.top, width: width,
+            viewport.safe = CGRect(x: mapX, y: mapY + geo.safeAreaInsets.top, width: width,
                                    height: screen - geo.safeAreaInsets.top - lowInset)
-            viewport.visible = CGRect(x: geo.safeAreaInsets.leading, y: geo.safeAreaInsets.top,
+            viewport.visible = CGRect(x: screenOrigin.x, y: screenOrigin.y,
                                       width: geo.size.width, height: medium)
         }
         return viewport
@@ -131,24 +134,29 @@ struct MapScreen<Panel: View>: View {
     // MARK: Wide (iPhone Duo open)
 
     private func wide(_ geo: GeometryProxy) -> some View {
-        // The map starts just behind the column's right edge (instead of
-        // filling the screen with a padded safe area) so the globe camera,
-        // which MapKit centers in the map's frame, lands in the open space.
+        // Flat, the map fills the screen and the column is a panel on its
+        // left you drag down like the phone's, for more map. Its safe area
+        // starts right of the column, so routes are framed beside it and
+        // stay put while the column moves (like the phone's panel).
         // Bent like a book, the column fills the page left of the fold and
-        // the map the page right of it, neither running into the crease.
+        // the map the page right of it, neither running into the crease;
+        // the column stays full height there.
         let fullWidth = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
         let fold = geo.fold.flatMap { $0.isVertical ? $0 : nil }
         let column = columnWidth(geo, fold: fold)
         let bentAt = fold.flatMap { $0.isBent && column == $0.frame.minX - 12 ? $0.frame.maxX : nil }
-        let mapStart = geo.safeAreaInsets.leading + (bentAt ?? (12 + column - 40))
+        let mapStart = bentAt.map { geo.safeAreaInsets.leading + $0 } ?? 0
         let mapWidth = max(240, fullWidth - mapStart)
         let fullHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
         // The map's own padding: clear of the column, or of the crease.
-        let leadingPad: CGFloat = bentAt == nil ? 52 : 12
-        let wideSafe = CGRect(x: leadingPad, y: geo.safeAreaInsets.top + 12,
-                              width: mapWidth - leadingPad - geo.safeAreaInsets.trailing,
-                              height: geo.size.height - 24)
-        return ZStack(alignment: .leading) {
+        let leadingPad: CGFloat = bentAt == nil ? geo.safeAreaInsets.leading + 12 + column + 12 : 12
+        // On screen (global coordinates), for MapViewport.
+        let screenOrigin = geo.frame(in: .global).origin
+        let mapVisible = CGRect(x: screenOrigin.x - geo.safeAreaInsets.leading + mapStart + leadingPad,
+                                y: screenOrigin.y + 12,
+                                width: mapWidth - leadingPad - geo.safeAreaInsets.trailing,
+                                height: geo.size.height - 24)
+        return ZStack(alignment: .bottomLeading) {
             Theme.background.ignoresSafeArea()
 
             Color.clear
@@ -159,8 +167,10 @@ struct MapScreen<Panel: View>: View {
                         .safeAreaPadding(.vertical, 12)
                         .environment(\.mapViewport, MapViewport(
                             frame: CGSize(width: mapWidth, height: fullHeight),
-                            safe: wideSafe,
-                            visible: wideSafe))
+                            safe: mapVisible,
+                            visible: mapVisible,
+                            above: bentAt == nil ? band(geo, over: heights(geo).medium) : .zero,
+                            aboveLow: bentAt == nil ? band(geo, over: heights(geo).low) : .zero))
                         .frame(width: mapWidth)
                 }
                 .ignoresSafeArea()
@@ -169,22 +179,42 @@ struct MapScreen<Panel: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(16)
 
-            panel()
-                .environment(\.horizontalSizeClass, .compact)
-                .environment(\.panelDetent, .high)
-                .environment(\.inMapColumn, true)
-                // The sideways tab bar adds a trailing safe area that was
-                // squeezing the column's content into its left two thirds.
-                // This stops it at the column; the navigation stack inside
-                // still inherits it from UIKit, which mapPanelContent() undoes.
-                .ignoresSafeArea(.container, edges: .horizontal)
-                .frame(width: column)
-                .frame(maxHeight: .infinity)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .shadow(color: .black.opacity(0.4), radius: 16)
-                .padding(12)
+            if bentAt == nil {
+                PanelSheet(detent: $detent, heights: heights(geo), content: columnContent())
+                    .frame(width: column)
+                    .padding(.leading, 12)
+            } else {
+                columnContent()
+                    .environment(\.panelDetent, .high)
+                    .frame(width: column)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .shadow(color: .black.opacity(0.4), radius: 16)
+                    .padding(12)
+            }
         }
+    }
+
+    /// On screen, the map above the open Duo's column when it's `height`
+    /// tall, from just under the screen's top edge (the clock sits in the
+    /// corner, over the map).
+    private func band(_ geo: GeometryProxy, over height: CGFloat) -> CGRect {
+        let origin = geo.frame(in: .global).origin
+        let top = origin.y - geo.safeAreaInsets.top + 8
+        return CGRect(x: origin.x + 12, y: top,
+                      width: geo.size.width - 24, height: origin.y + geo.size.height - height - 12 - top)
+    }
+
+    private func columnContent() -> some View {
+        panel()
+            .environment(\.horizontalSizeClass, .compact)
+            .environment(\.inMapColumn, true)
+            // The sideways tab bar adds a trailing safe area that was
+            // squeezing the column's content into its left two thirds.
+            // This stops it at the column; the navigation stack inside
+            // still inherits it from UIKit, which mapPanelContent() undoes.
+            .ignoresSafeArea(.container, edges: .horizontal)
     }
 
     /// About 40% of the open screen: room for full city names on the ticket
@@ -278,13 +308,17 @@ struct MapViewport: Equatable {
     var width: CGFloat = 0
     var mediumHeight: CGFloat = 0
     var lowHeight: CGFloat = 0
-    /// iPhone Duo only (empty elsewhere): the map's frame, its safe area
-    /// (where MapKit centers a camera) and the part of it you can see, in
-    /// the frame's coordinates. Globe views of long routes are fitted into
-    /// the visible part.
+    /// For globe views of long routes (FlightMap.globeFit): the map's size,
+    /// and on screen (global coordinates) its safe area and the part of it
+    /// you can see, which the route is fitted into.
     var frame: CGSize = .zero
     var safe: CGRect = .zero
     var visible: CGRect = .zero
+    /// Other parts you can see, for a route MapKit won't zoom out far
+    /// enough to fit in `visible`: on the open Duo, the band above the
+    /// column at half height, then the taller one above it dragged down.
+    var above: CGRect = .zero
+    var aboveLow: CGRect = .zero
 }
 
 /// The panel's three resting heights for a screen size.
