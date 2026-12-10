@@ -18,6 +18,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   Ask sit on the left page instead of across the fold
 - Settings on iPhone Duo open: the list on the left page, the setting
   you tap on the right
+- Ask on iPhone Duo open: the intro and suggestions stay on the left
+  page while the conversation runs on the right
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as

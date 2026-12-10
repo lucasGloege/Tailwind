@@ -16,10 +16,54 @@ struct AskView: View {
     ]
 
     var body: some View {
+        // On iPhone Duo open, the intro and its suggestions stay on the left
+        // page and the conversation runs on the right one; elsewhere the
+        // intro scrolls away above the conversation.
+        FoldPages {
+            ScrollView {
+                intro
+                    .padding(.horizontal, Theme.screenPadding)
+                    .padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+        } trailing: {
+            conversation(showsIntro: false)
+                .overlay {
+                    if engine.messages.isEmpty && !engine.isWorking { emptyConversation }
+                }
+                .safeAreaInset(edge: .bottom) { inputBar }
+        } single: {
+            conversation(showsIntro: true)
+                .safeAreaInset(edge: .bottom) { inputBar }
+        }
+        .screenBackground()
+        .onAppear { AskAI.prewarm() }
+        .navigationTitle("Ask")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !engine.messages.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New", systemImage: "square.and.pencil") {
+                        withAnimation(Theme.spring) { engine.reset() }
+                    }
+                    .disabled(engine.isWorking)
+                }
+            }
+        }
+        .onChange(of: engine.openRequest) {
+            guard let option = engine.openRequest else { return }
+            engine.openRequest = nil
+            path.append(.summary(option.query, option.flights))
+        }
+    }
+
+    // MARK: Conversation
+
+    private func conversation(showsIntro: Bool) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    if engine.messages.isEmpty {
+                    if showsIntro && engine.messages.isEmpty {
                         intro
                     }
                     ForEach(engine.messages) { message in
@@ -46,26 +90,20 @@ struct AskView: View {
                 withAnimation(Theme.spring) { proxy.scrollTo("bottom", anchor: .bottom) }
             }
         }
-        .screenBackground()
-        .safeAreaInset(edge: .bottom) { inputBar }
-        .onAppear { AskAI.prewarm() }
-        .navigationTitle("Ask")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !engine.messages.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("New", systemImage: "square.and.pencil") {
-                        withAnimation(Theme.spring) { engine.reset() }
-                    }
-                    .disabled(engine.isWorking)
-                }
-            }
+    }
+
+    /// The right page before you ask anything (iPhone Duo open).
+    private var emptyConversation: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "bubble.left.and.text.bubble.right")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(Theme.tertiary)
+            Text("Trips Ask finds show up here.")
+                .font(.callout)
+                .foregroundStyle(Theme.secondary)
         }
-        .onChange(of: engine.openRequest) {
-            guard let option = engine.openRequest else { return }
-            engine.openRequest = nil
-            path.append(.summary(option.query, option.flights))
-        }
+        .padding(Theme.screenPadding)
+        .allowsHitTesting(false)
     }
 
     // MARK: Intro
