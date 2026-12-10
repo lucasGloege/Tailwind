@@ -368,6 +368,52 @@ private struct MapScene {
     }
 }
 
+private struct PendingFit {
+    var key: String
+    var tries: Int
+    /// The distance last asked for, to tell when MapKit stopped short.
+    var requested: Double?
+    /// Where on screen the route goes, once MapKit stopped short.
+    var area: CGRect?
+    /// Fit only the route's ends: the whole arc doesn't fit anywhere.
+    var endsOnly = false
+}
+
+// MARK: - Lens
+
+/// How a map draws a straight-down globe view: the point the camera's
+/// target lands on, and the focal length in points, so that a point `x`
+/// meters across the camera's view, `sag` meters below its target, lands
+/// `focal · x / (distance + sag)` points from `center`.
+private struct MapLens: Equatable {
+    static let radius = 6_371_000.0
+    /// MapKit stops zooming out around here.
+    static let farthest = 60_000_000.0
+
+    var center: CGPoint
+    var focal: Double
+
+    /// Measured on screen, like MapViewport.visible: the map's own local
+    /// space starts inside its safe area padding.
+    static func measure(_ camera: MapCamera, proxy: MapProxy) -> MapLens? {
+        guard camera.distance > 1000,
+              let c = proxy.convert(camera.centerCoordinate, to: .global) else { return nil }
+        let target = GeoPoint(lon: camera.centerCoordinate.longitude, lat: camera.centerCoordinate.latitude)
+        let lon = target.lon * .pi / 180
+        let east = SIMD3<Double>(-sin(lon), cos(lon), 0)
+        let a = 0.02   // radians, ~130 km
+        let p = GeoPoint(unit: target.unit * cos(a) + east * sin(a))
+        guard let q = proxy.convert(p.coordinate, to: .global), q.x - c.x > 0.5 else { return nil }
+        let focal = Double(q.x - c.x) * (camera.distance + radius * (1 - cos(a))) / (radius * sin(a))
+        return MapLens(center: c, focal: focal)
+    }
+
+    func isClose(to other: MapLens) -> Bool {
+        abs(center.x - other.center.x) < 3 && abs(center.y - other.center.y) < 3
+            && abs(focal / other.focal - 1) < 0.03
+    }
+}
+
 // MARK: - Map
 
 /// The Apple Maps map behind Search and Trips.
@@ -393,6 +439,10 @@ struct FlightMap: View {
     @State private var drawID = UUID()
     @State private var drawStarted = Date.distantPast
     @State private var cache = SceneCache()
+    /// How this map draws a globe view, measured off the map itself.
+    @State private var lens: MapLens?
+    /// A route the camera was just sent to, to check once it lands.
+    @State private var pendingFit: PendingFit?
 
     var body: some View {
         let scene = cache.scene(for: stage)
@@ -427,7 +477,10 @@ struct FlightMap: View {
         // The camera landed: draw the route now, while the map holds still.
         // Moved by hand mid-draw: finish at once (the drawing is in screen
         // space and wouldn't follow).
-        .onMapCameraChange(frequency: .onEnd) {
+        .onMapCameraChange(frequency: .onEnd) { ctx in
+            // Measure what MapKit actually drew and correct it first; the
+            // route draws once the camera holds still where it should.
+            if learnLens(ctx.camera, proxy: proxy) || refit(ctx.camera, proxy: proxy) { return }
             if drawPending { startDraw(cache.scene(for: stage), proxy: proxy) }
         }
         .onMapCameraChange(frequency: .continuous) {
@@ -440,12 +493,19 @@ struct FlightMap: View {
         // The Duo's map changed shape (folded, unfolded, turned): re-fit.
         .onChange(of: viewport) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
-                position = framed(cache.scene(for: stage))
+                show(cache.scene(for: stage))
             }
         }
         .onChange(of: focusOffset) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
-                position = framed(cache.scene(for: stage))
+                show(cache.scene(for: stage))
+            }
+        }
+        // Satellite draws a globe where the standard map is flat, and fits
+        // long routes differently: frame the route again.
+        .onChange(of: satellite) {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.6)) {
+                show(cache.scene(for: stage))
             }
         }
         }
@@ -489,10 +549,11 @@ struct FlightMap: View {
 
         // Looking straight down on `center` from `d` meters up, a point
         // `x` meters east of it (in the plane the camera faces) lands
-        // f · x / (d + R(1 − cos a)) points from the middle, where MapKit's
-        // view is about 30° tall: f = half the frame's height / tan(15°).
-        let radius = 6_371_000.0
-        let f = Double(frame.height) / 2 / tan(.pi / 12)
+        // f · x / (d + R(1 − cos a)) points from the middle. f is measured
+        // off the map (MapLens); until then, MapKit's view is about 30°
+        // tall: f = half the frame's height / tan(15°).
+        let radius = MapLens.radius
+        let f = lens?.focal ?? Double(frame.height) / 2 / tan(.pi / 12)
         let c = center.unit
         let east = SIMD3<Double>(-sin(center.lon * .pi / 180), cos(center.lon * .pi / 180), 0)
         let north = SIMD3<Double>(-sin(center.lat * .pi / 180) * cos(center.lon * .pi / 180),
@@ -508,15 +569,159 @@ struct FlightMap: View {
             let sag = radius * (1 - (v * c).sum())
             distance = max(distance, x * f / halfWidth - sag, y * f / halfHeight - sag)
         }
-        distance = min(34_000_000, distance)
+        distance = min(MapLens.farthest, distance)
 
-        // MapKit centers the camera in the map's safe area: move it so the
-        // route lands in the middle of the visible part instead.
+        // Move the camera so the route lands in the middle of the visible
+        // part instead of where MapKit puts the camera's target. That spot
+        // is measured too: it isn't the frame's middle or the safe area's
+        // (the tab bar's inset reaches the map through UIKit as well).
         let metersPerPoint = distance / f
-        let safe = viewport.safe
-        let dx = Double(visible.midX - safe.midX), dy = Double(visible.midY - safe.midY)
+        let target = lens?.center ?? CGPoint(x: viewport.safe.midX, y: viewport.safe.midY)   // both on screen
+        let dx = Double(visible.midX - target.x), dy = Double(visible.midY - target.y)
         let moved = c + (east * (-dx) + north * dy) * metersPerPoint / radius
         return .camera(MapCamera(centerCoordinate: GeoPoint(unit: moved).coordinate, distance: distance))
+    }
+
+    /// Measures the lens from where the map just drew its camera's target
+    /// and a point a little east of it, and re-frames a globe view if it
+    /// had been fitted with a different one (first use, or the map changed
+    /// shape). Skipped while the map is tilted or turned by hand.
+    @discardableResult
+    private func learnLens(_ camera: MapCamera, proxy: MapProxy) -> Bool {
+        guard viewport.frame.height > 0, abs(camera.pitch) < 0.5,
+              abs(camera.heading) < 0.5 || abs(camera.heading - 360) < 0.5,
+              let measured = MapLens.measure(camera, proxy: proxy) else { return false }
+        if let lens, lens.isClose(to: measured) { return false }
+        lens = measured
+        let scene = cache.scene(for: stage)
+        guard draw == nil, globeFit(scene) != nil else { return false }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) {
+            show(scene)
+        }
+        return true
+    }
+
+    /// Moves the camera to a scene, and arms a check of where the route
+    /// actually lands once it gets there (refit).
+    private func show(_ scene: MapScene) {
+        let next = framed(scene)
+        position = next
+        // Only on the standard map: MapKit draws satellite as a globe, and
+        // there its screen positions (MapProxy) don't match what it draws.
+        if !satellite, !scene.lines.isEmpty, scene.restsLow == nil, viewport.visible.width > 0 {
+            pendingFit = PendingFit(key: scene.key, tries: 0, requested: next.camera?.distance, area: nil)
+        } else {
+            pendingFit = nil
+        }
+    }
+
+    /// After the camera lands on a route, checks where the route's points
+    /// actually are on screen and, if they run out of the part of the map
+    /// you can see (or sit small or off-center in it), moves the camera to
+    /// fix that, a few times at most per route. The first framing is computed from
+    /// a model of MapKit's camera; this corrects whatever the model misses
+    /// (MapKit draws the standard map flat in some places and as a globe in
+    /// others, and won't zoom a flat map out past a world about 1,700
+    /// points wide). Returns whether it moved the camera.
+    private func refit(_ camera: MapCamera, proxy: MapProxy) -> Bool {
+        let scene = cache.scene(for: stage)
+        guard var fit = pendingFit, fit.key == scene.key, fit.tries < 4 else {
+            pendingFit = nil
+            return false
+        }
+        // Where the whole route is on screen, and where just its ends are,
+        // with room for the code labels under the dots.
+        var hidden = 0
+        func bounds(_ points: [GeoPoint]) -> CGRect {
+            var box = CGRect.null
+            for point in points {
+                if let p = proxy.convert(point.coordinate, to: .global), viewport.visible.insetBy(dx: -4000, dy: -4000).contains(p) {
+                    box = box.union(CGRect(origin: p, size: .zero))
+                } else {
+                    hidden += 1
+                }
+            }
+            guard !box.isNull else { return box }
+            box = box.insetBy(dx: -16, dy: 0)
+            box.size.height += 26
+            return box
+        }
+        let ends = bounds(scene.dots.map(\.point))
+        let hiddenEnds = hidden
+        hidden = 0
+        let whole = bounds(scene.lines.flatMap(\.points) + scene.dots.map(\.point))
+        guard !whole.isNull, !ends.isNull else { pendingFit = nil; return false }
+
+        func inner(_ r: CGRect) -> CGRect {
+            fit.endsOnly ? r.insetBy(dx: 8, dy: 8)
+                : r.insetBy(dx: min(48, r.width * 0.1), dy: min(40, r.height * 0.1))
+        }
+        func need(_ r: CGRect, _ box: CGRect) -> CGFloat {
+            max(box.width / inner(r).width, box.height / inner(r).height)
+        }
+        // Beside the column if the route fits there. If MapKit won't zoom
+        // out far enough for that (it draws a flat map in places, with a
+        // limit), above the column at half height, or else above it dragged
+        // down; and if the whole arc fits nowhere, at least both ends. Once
+        // picked, it stays for the route.
+        let clamped = fit.requested.map { camera.distance < $0 * 0.9 } ?? false
+        if fit.area == nil, clamped {
+            let areas = [viewport.visible, viewport.above, viewport.aboveLow]
+                .filter { $0.width > 120 && $0.height > 120 }
+            if let area = areas.first(where: { need($0, whole) <= 1.02 }) {
+                fit.area = area
+            } else {
+                fit.endsOnly = true
+                fit.area = areas.min { need($0, ends) < need($1, ends) }
+            }
+        }
+        let box = fit.endsOnly ? ends : whole
+        if fit.endsOnly { hidden = hiddenEnds }
+        let visible = fit.area ?? viewport.visible
+        let target = inner(visible)
+        guard target.width > 0, target.height > 0 else { pendingFit = nil; return false }
+        var scale = need(visible, box)
+        if hidden > 0 { scale = max(scale, 1.4) }
+        // Centered; or, for ends that don't fit even so, from the top-left
+        // so the first dot stays on screen and only the far end runs off.
+        let tooBig = fit.endsOnly && (box.width > visible.width || box.height > visible.height)
+        let goal = CGPoint(x: tooBig && box.width > visible.width ? visible.minX + box.width / 2 : visible.midX,
+                           y: tooBig && box.height > visible.height ? visible.minY + box.height / 2 : visible.midY)
+        let off = CGPoint(x: box.midX - goal.x, y: box.midY - goal.y)
+        // MapKit wouldn't go as far out as asked: don't ask again, center.
+        let atLimit = clamped || fit.area != nil
+        let slack = atLimit ? 0.03 : 0.06
+        let centered = abs(off.x) < target.width * slack && abs(off.y) < target.height * slack
+        if hidden == 0, centered, scale >= 0.8, scale <= 1.02 || atLimit {
+            pendingFit = nil
+            return false
+        }
+        if atLimit { scale = min(scale, 1) }
+        scale = min(3, max(0.5, scale))
+
+        // Meters per point at the camera's target, measured.
+        guard let c = proxy.convert(camera.centerCoordinate, to: .global) else { pendingFit = nil; return false }
+        let target0 = GeoPoint(lon: camera.centerCoordinate.longitude, lat: camera.centerCoordinate.latitude)
+        let lon = target0.lon * .pi / 180, lat = target0.lat * .pi / 180
+        let east = SIMD3<Double>(-sin(lon), cos(lon), 0)
+        let north = SIMD3<Double>(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
+        let a = 0.02
+        guard let q = proxy.convert(GeoPoint(unit: target0.unit * cos(a) + east * sin(a)).coordinate, to: .global),
+              q.x - c.x > 0.5 else { pendingFit = nil; return false }
+        let mpp = MapLens.radius * sin(a) / Double(q.x - c.x)
+        // The route's middle sits (box − c) from the target now; put it at
+        // the goal, `scale` times farther out.
+        let dx = Double(box.midX - c.x) - Double(goal.x - c.x) * scale
+        let dy = Double(box.midY - c.y) - Double(goal.y - c.y) * scale
+        let moved = target0.unit + (east * dx - north * dy) * mpp / MapLens.radius
+        let distance = min(MapLens.farthest, max(1000, camera.distance * Double(scale)))
+        fit.tries += 1
+        fit.requested = distance
+        pendingFit = fit
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) {
+            position = .camera(MapCamera(centerCoordinate: GeoPoint(unit: moved).coordinate, distance: distance))
+        }
+        return true
     }
 
     /// MapKit centers a camera view in the map's full frame, ignoring the
@@ -539,7 +744,7 @@ struct FlightMap: View {
         finishDraw(quietly: true)
         guard scene.animatedLineID != nil, animated, !reduceMotion else {
             withAnimation(animated && !reduceMotion ? .smooth(duration: 1.1) : nil) {
-                position = framed(scene)
+                show(scene)
             }
             lineShown = true
             endShown = true
@@ -556,12 +761,12 @@ struct FlightMap: View {
             guard !Task.isCancelled else { return }
             drawPending = true
             withAnimation(.smooth(duration: 1.0)) {
-                position = framed(cache.scene(for: stage))
+                show(cache.scene(for: stage))
             }
             // The draw starts when the camera lands (onMapCameraChange);
             // this is in case MapKit reports no change (already there).
             try? await Task.sleep(for: .milliseconds(1300))
-            guard !Task.isCancelled, drawPending else { return }
+            guard !Task.isCancelled, drawPending, pendingFit == nil else { return }
             startDraw(cache.scene(for: stage), proxy: proxy)
         }
     }

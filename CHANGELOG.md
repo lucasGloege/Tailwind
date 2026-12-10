@@ -5,6 +5,9 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- Routes on the map show both ends more often: SFO to JFK, SFO to
+  London and New York to Sydney no longer cut an airport off on iPhone
+  Duo open, and the map re-frames when you switch to satellite
 - On iPhone Duo open, the side column drags down like the panel does
   when closed, showing more of the map
 - On iPhone Duo open, the side column uses its full width: city names,
