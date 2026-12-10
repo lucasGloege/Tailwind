@@ -11,6 +11,7 @@ struct SearchView: View {
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.mapStage) private var stage
     @Environment(\.requestPanelDetent) private var requestPanel
+    @Environment(\.inMapColumn) private var inColumn
 
     /// Two columns on wide screens (iPhone Duo open).
     private var isWide: Bool { hSize == .regular }
@@ -79,6 +80,7 @@ struct SearchView: View {
                     if field == .origin { model.from = choice } else { model.to = choice }
                 }
             }
+            .columnSheet(inColumn)
         }
         .sheet(item: $editingDate, onDismiss: {
             if let next = nextDate {
@@ -100,12 +102,15 @@ struct SearchView: View {
                     }
                 }
             }
+            .columnSheet(inColumn)
         }
         .sheet(isPresented: $showOptions) {
             SearchOptionsSheet(model: model)
+                .columnSheet(inColumn)
         }
         .sheet(isPresented: $showTravelers) {
             TravelersSheet(passengers: $model.passengers, cabin: $model.cabin)
+                .columnSheet(inColumn)
         }
     }
 
@@ -585,5 +590,22 @@ private struct DateSheet: View {
                 .onChange(of: date) { onPick(); dismiss() }
         }
         .presentationDetents([.height(468)])
+    }
+}
+
+private extension View {
+    /// On iPhone Duo open, sheets came up 650 points wide and centered
+    /// across the fold, the calendar's middle column right on the crease.
+    /// From the side column they come up the width of the left page and
+    /// sit on it, next to the ticket they edit. Elsewhere, unchanged.
+    @ViewBuilder
+    func columnSheet(_ inColumn: Bool) -> some View {
+        if inColumn {
+            frame(idealWidth: 440)
+                .presentationSizing(.form.fitted(horizontal: true, vertical: false))
+                .presentationPlacement(.leading)
+        } else {
+            self
+        }
     }
 }

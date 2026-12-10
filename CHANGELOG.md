@@ -12,6 +12,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - iPhone Duo folded like a book puts the panel on the left page and the
   map on the right; folded like a laptop, the half-height panel stops
   just below the fold
+- On iPhone Duo open, the airport, date, options and travelers sheets
+  come up on the left page, next to the ticket, instead of across the fold
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as
