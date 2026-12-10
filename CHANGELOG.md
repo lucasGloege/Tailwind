@@ -24,6 +24,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   left page, where you answer it on the right
 - On iPhone Duo, long routes on the globe fit the part of the map you
   can see, instead of running off under the column and the tab bar
+- In a flight row too narrow for both, the "Cheapest" note goes under
+  the times instead of cutting them off
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as

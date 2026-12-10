@@ -54,35 +54,55 @@ struct FlightCard: View {
                         .accessibilityLabel("Separate tickets")
                 }
             } bottom: {
-                HStack(spacing: 8) {
-                    DepartArriveLine(origin: flight.origin ?? "",
-                                     departure: flight.departure?.timeString ?? "",
-                                     destination: flight.destination ?? "",
-                                     arrival: flight.arrival?.timeString ?? "",
-                                     dayOffset: flight.arrivalDayOffset)
-                    Spacer(minLength: 4)
-                    if showPrice {
-                        if let tag {
-                            Text(tag.text)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(tag.color)
-                                .lineLimit(1)
-                        } else if isPreferred {
-                            Image(systemName: "heart.fill")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.secondary)
-                                .accessibilityLabel("Your airline")
-                        } else if let each = Format.perPerson(flight.price, travelers: travelers, currency: flight.currency) {
-                            Text(each)
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondary)
-                                .lineLimit(1)
-                        }
+                // Times and the note side by side when they fit; when they
+                // don't (late arrivals next to "Cheapest" in the Duo's
+                // column), the note goes under the times instead of
+                // cutting them off.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        times.fixedSize()
+                        Spacer(minLength: 4)
+                        note
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        times
+                        note
                     }
                 }
             }
         }
         .foregroundStyle(.primary)
+    }
+
+    private var times: some View {
+        DepartArriveLine(origin: flight.origin ?? "",
+                         departure: flight.departure?.timeString ?? "",
+                         destination: flight.destination ?? "",
+                         arrival: flight.arrival?.timeString ?? "",
+                         dayOffset: flight.arrivalDayOffset)
+    }
+
+    /// Beside the times: the tag, your-airline heart or per-person price.
+    @ViewBuilder
+    private var note: some View {
+        if showPrice {
+            if let tag {
+                Text(tag.text)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(tag.color)
+                    .lineLimit(1)
+            } else if isPreferred {
+                Image(systemName: "heart.fill")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityLabel("Your airline")
+            } else if let each = Format.perPerson(flight.price, travelers: travelers, currency: flight.currency) {
+                Text(each)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     /// The one short note under the price, most important first.
