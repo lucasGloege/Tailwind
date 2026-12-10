@@ -498,8 +498,8 @@ struct FlightMap: View {
         let north = SIMD3<Double>(-sin(center.lat * .pi / 180) * cos(center.lon * .pi / 180),
                                   -sin(center.lat * .pi / 180) * sin(center.lon * .pi / 180),
                                   cos(center.lat * .pi / 180))
-        let halfWidth = Double(visible.width) / 2 * 0.78
-        let halfHeight = Double(visible.height) / 2 * 0.78
+        let halfWidth = Double(visible.width) / 2 * 0.7
+        let halfHeight = Double(visible.height) / 2 * 0.7
         var distance = 1_000_000.0
         for point in points {
             let v = point.unit
@@ -510,10 +510,11 @@ struct FlightMap: View {
         }
         distance = min(34_000_000, distance)
 
-        // MapKit centers the camera in the whole frame: move it so the
+        // MapKit centers the camera in the map's safe area: move it so the
         // route lands in the middle of the visible part instead.
         let metersPerPoint = distance / f
-        let dx = Double(visible.midX - frame.width / 2), dy = Double(visible.midY - frame.height / 2)
+        let safe = viewport.safe
+        let dx = Double(visible.midX - safe.midX), dy = Double(visible.midY - safe.midY)
         let moved = c + (east * (-dx) + north * dy) * metersPerPoint / radius
         return .camera(MapCamera(centerCoordinate: GeoPoint(unit: moved).coordinate, distance: distance))
     }

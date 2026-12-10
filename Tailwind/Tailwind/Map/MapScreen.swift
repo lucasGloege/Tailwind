@@ -115,9 +115,13 @@ struct MapScreen<Panel: View>: View {
         let medium = screen - geo.safeAreaInsets.top - shift
         var viewport = MapViewport(width: width, mediumHeight: medium,
                                    lowHeight: screen - geo.safeAreaInsets.top - lowInset)
-        // iPhone Duo held tall: fit long routes above the half-height panel.
-        if hSize == .regular {
+        // iPhone Duo held tall, or closed and turned sideways: fit long
+        // routes above the half-height panel. A phone-tuned globe view put
+        // the route behind the panel there (the closed Duo showed Mexico).
+        if hSize == .regular || width > screen {
             viewport.frame = CGSize(width: width, height: screen)
+            viewport.safe = CGRect(x: 0, y: geo.safeAreaInsets.top, width: width,
+                                   height: screen - geo.safeAreaInsets.top - lowInset)
             viewport.visible = CGRect(x: geo.safeAreaInsets.leading, y: geo.safeAreaInsets.top,
                                       width: geo.size.width, height: medium)
         }
@@ -141,6 +145,9 @@ struct MapScreen<Panel: View>: View {
         let fullHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
         // The map's own padding: clear of the column, or of the crease.
         let leadingPad: CGFloat = bentAt == nil ? 52 : 12
+        let wideSafe = CGRect(x: leadingPad, y: geo.safeAreaInsets.top + 12,
+                              width: mapWidth - leadingPad - geo.safeAreaInsets.trailing,
+                              height: geo.size.height - 24)
         return ZStack(alignment: .leading) {
             Theme.background.ignoresSafeArea()
 
@@ -152,9 +159,8 @@ struct MapScreen<Panel: View>: View {
                         .safeAreaPadding(.vertical, 12)
                         .environment(\.mapViewport, MapViewport(
                             frame: CGSize(width: mapWidth, height: fullHeight),
-                            visible: CGRect(x: leadingPad, y: geo.safeAreaInsets.top + 12,
-                                            width: mapWidth - leadingPad - geo.safeAreaInsets.trailing,
-                                            height: geo.size.height - 24)))
+                            safe: wideSafe,
+                            visible: wideSafe))
                         .frame(width: mapWidth)
                 }
                 .ignoresSafeArea()
@@ -272,10 +278,12 @@ struct MapViewport: Equatable {
     var width: CGFloat = 0
     var mediumHeight: CGFloat = 0
     var lowHeight: CGFloat = 0
-    /// iPhone Duo only (empty elsewhere): the map's frame, and the part of
-    /// it you can see, in the frame's coordinates. Globe views of long
-    /// routes are fitted into it.
+    /// iPhone Duo only (empty elsewhere): the map's frame, its safe area
+    /// (where MapKit centers a camera) and the part of it you can see, in
+    /// the frame's coordinates. Globe views of long routes are fitted into
+    /// the visible part.
     var frame: CGSize = .zero
+    var safe: CGRect = .zero
     var visible: CGRect = .zero
 }
 

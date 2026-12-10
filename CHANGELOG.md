@@ -28,6 +28,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   the times instead of cutting them off
 - On iPhone Duo open, Search's sheets are opaque, so the orange button
   no longer glows through them
+- iPhone Duo closed and turned sideways, or held tall, frames long routes
+  in the strip of map above the panel instead of behind it
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short
 - The route drawing is smooth: the line grows right behind the plane as
