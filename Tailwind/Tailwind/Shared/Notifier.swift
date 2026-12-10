@@ -44,7 +44,14 @@ enum Notifier {
             case .drop:
                 let diff = Format.price((alert.oldPrice ?? alert.newPrice) - alert.newPrice, currency: cur)
                 content.title = "\(route) ▼ \(diff)"
-                content.body = "Now \(new) for \(dates(trip)). Lowest it's been since you saved it."
+                // The trip's history already holds this check.
+                let lowest = trip.lowestPrice.map { alert.newPrice <= $0 } ?? false
+                content.body = lowest
+                    ? "Now \(new) for \(dates(trip)). Lowest it's been since you saved it."
+                    : "Now \(new) for \(dates(trip))."
+                if trip.watchesRoute, let f = trip.flights.first {
+                    content.body += " Cheapest is \(AirlineBrand.name(for: f.primaryAirlineCode ?? f.legs.first?.airlineCode ?? "")) at \(f.departure?.timeString ?? "")."
+                }
             case .jump:
                 let diff = Format.price(alert.newPrice - (alert.oldPrice ?? alert.newPrice), currency: cur)
                 content.title = "\(route) went up \(diff)"

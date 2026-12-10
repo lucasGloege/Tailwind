@@ -5,6 +5,13 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- Price history: a saved trip keeps every price check and shows it as a
+  chart with its low, high and your target line. The "lowest since you
+  saved it" alert now only says so when it's true
+- Any flight these days: a switch on a watched trip that follows the
+  cheapest flight on your dates (keeping your times and stops) instead of
+  only the one you saved, so it never goes "unavailable" when a schedule
+  changes. It checks right away when you turn it on
 - Nonstop only: a switch in Search's options (the sliders button) that
   keeps flights with stops out of results, returns, nearby airports and
   saved-trip price checks

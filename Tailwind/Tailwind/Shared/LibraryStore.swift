@@ -28,8 +28,42 @@ struct SavedTrip: Codable, Hashable, Identifiable {
     /// The cheapest fare from nearby airports at the last check.
     var nearbyDeal: NearbyDeal?
     var lastNearbyCheck: Date?
+    /// Every price check, oldest first. Older saved files don't have it.
+    var priceHistory: [PricePoint]?
+    /// Follow the cheapest flight on these dates instead of only the saved
+    /// one. The trip's `flights` become whichever is cheapest at each check.
+    var tracksRoute: Bool?
 
     var isBooked: Bool { booked ?? false }
+    var watchesRoute: Bool { tracksRoute ?? false }
+
+    /// Most points kept; the first (the saved price) always stays.
+    static let maxHistory = 120
+
+    /// The price over time, starting with the price when saved.
+    var history: [PricePoint] {
+        if let priceHistory, !priceHistory.isEmpty { return priceHistory }
+        return savedPrice.map { [PricePoint(date: savedAt, price: $0)] } ?? []
+    }
+
+    /// Adds a check to the history. A same-day check at the same price only
+    /// moves the last point's time, so a quiet week doesn't fill it up.
+    mutating func record(_ price: Double, at date: Date = Date()) {
+        var points = history
+        if let last = points.last, last.price == price,
+           Calendar.current.isDate(last.date, inSameDayAs: date), points.count > 1 {
+            points[points.count - 1].date = date
+        } else {
+            points.append(PricePoint(date: date, price: price))
+        }
+        if points.count > Self.maxHistory {
+            points.removeSubrange(1...(points.count - Self.maxHistory))
+        }
+        priceHistory = points
+    }
+
+    /// Lowest price seen, saved price included.
+    var lowestPrice: Double? { history.map(\.price).min() }
 
     static func key(_ flights: [Flight]) -> String { flights.map(\.id).joined(separator: "|") }
     var key: String { Self.key(flights) }
@@ -62,6 +96,12 @@ struct SavedTrip: Codable, Hashable, Identifiable {
     var mainAirline: String? {
         soleAirline ?? flights.first?.primaryAirlineCode ?? flights.first?.legs.first?.airlineCode
     }
+}
+
+/// One price check.
+struct PricePoint: Codable, Hashable {
+    var date: Date
+    var price: Double
 }
 
 /// A cheaper way to take the same trip from nearby airports.
@@ -173,7 +213,9 @@ final class LibraryStore {
         if let i = trips.firstIndex(where: { $0.key == key }) {
             trips.remove(at: i)
         } else {
-            trips.append(SavedTrip(query: query, flights: flights, savedPrice: flights.last?.price))
+            var trip = SavedTrip(query: query, flights: flights, savedPrice: flights.last?.price)
+            if let price = trip.savedPrice { trip.priceHistory = [PricePoint(date: trip.savedAt, price: price)] }
+            trips.append(trip)
         }
         persist()
     }
@@ -196,6 +238,20 @@ final class LibraryStore {
         persist()
     }
 
+    /// Turns following the cheapest flight on or off, and checks the trip
+    /// right away when it's turned on.
+    func setTracksRoute(_ id: UUID, _ on: Bool) {
+        guard let i = trips.firstIndex(where: { $0.id == id }) else { return }
+        trips[i].tracksRoute = on ? true : nil
+        persist()
+        if on {
+            Task {
+                let alerts = await refreshPrices(only: id)
+                Notifier.post(alerts)
+            }
+        }
+    }
+
     func trip(_ id: UUID) -> SavedTrip? { trips.first { $0.id == id } }
 
     /// Re-runs each upcoming trip's search and looks for the same flights.
@@ -205,8 +261,9 @@ final class LibraryStore {
     ///   - limit: Check at most this many trips (least recently checked first).
     ///   - checkNearby: Also look for the same trip from nearby airports,
     ///     at most once a day per trip.
+    ///   - only: Check just this trip (after you change how it's watched).
     @discardableResult
-    func refreshPrices(limit: Int = .max, checkNearby: Bool = false) async -> [TripAlert] {
+    func refreshPrices(limit: Int = .max, checkNearby: Bool = false, only: UUID? = nil) async -> [TripAlert] {
         guard !isRefreshing else { return [] }
         isRefreshing = true
         defer {
@@ -215,33 +272,24 @@ final class LibraryStore {
         }
         var alerts: [TripAlert] = []
         let queue = upcoming
-            .filter { !$0.isBooked }
+            .filter { !$0.isBooked && (only == nil || $0.id == only) }
             .sorted { ($0.lastChecked ?? .distantPast) < ($1.lastChecked ?? .distantPast) }
             .prefix(limit)
 
         for trip in queue {
-            var q = trip.query
-            q.outboundWindow = TimeWindow()
-            q.returnWindow = TimeWindow()
             do {
-                let results: SearchResults
-                let target: Flight
-                if trip.isRoundTrip {
-                    results = try await flightClient.searchReturns(q, outbound: trip.flights[0])
-                    target = trip.flights[trip.flights.count - 1]
-                } else {
-                    results = try await flightClient.searchOutbound(q)
-                    target = trip.flights[0]
-                }
+                let found = try await currentFare(for: trip)
                 guard let i = trips.firstIndex(where: { $0.id == trip.id }) else { continue }
                 let before = trips[i].currentPrice
-                if let match = results.flights.first(where: { $0.id == target.id }), let price = match.price {
+                if let found {
+                    let price = found.price
                     trips[i].latestPrice = price
-                    // Keep the stored flight current too (same flight, new
-                    // fare and seats): the trip screen, widget and list read
-                    // it, and showed the price from when it was saved.
-                    trips[i].flights[trips[i].flights.count - 1] = match
+                    // Keep the stored flights current too (new fare and
+                    // seats, or a new cheapest flight for a route watch):
+                    // the trip screen, widget and list read them.
+                    trips[i].flights = found.flights
                     trips[i].unavailable = false
+                    trips[i].record(price)
                     alerts += priceAlerts(for: trips[i], before: before, now: price)
                     if let goal = trips[i].targetPrice {
                         if price <= goal {
@@ -262,11 +310,49 @@ final class LibraryStore {
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
 
-            if checkNearby, let alert = await checkNearbyDeal(trip.id, query: q) {
+            var wide = trip.query
+            wide.outboundWindow = TimeWindow()
+            wide.returnWindow = TimeWindow()
+            if checkNearby, let alert = await checkNearbyDeal(trip.id, query: wide) {
                 alerts.append(alert)
             }
         }
         return alerts
+    }
+
+    /// The trip's flights and total as they stand now, or `nil` when they're
+    /// gone (the saved flight left the board, or nothing flies those dates).
+    private func currentFare(for trip: SavedTrip) async throws -> (flights: [Flight], price: Double)? {
+        if trip.watchesRoute {
+            // Any flight on these dates, keeping the times and stops you
+            // searched with. The cheapest outbound's price is already the
+            // cheapest round-trip total, so its cheapest return completes it.
+            let q = trip.query
+            guard let out = try await flightClient.searchOutbound(q).cheapestFirst.first(where: { $0.price != nil })
+            else { return nil }
+            guard q.returnDate != nil else { return out.price.map { ([out], $0) } }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard let back = try await flightClient.searchReturns(q, outbound: out).cheapestFirst
+                .first(where: { $0.price != nil }), let price = back.price else { return nil }
+            return ([out, back], price)
+        }
+
+        // These exact flights. Times are dropped so a flight that moved a
+        // little is still found.
+        var q = trip.query
+        q.outboundWindow = TimeWindow()
+        q.returnWindow = TimeWindow()
+        let results: SearchResults
+        if trip.isRoundTrip {
+            results = try await flightClient.searchReturns(q, outbound: trip.flights[0])
+        } else {
+            results = try await flightClient.searchOutbound(q)
+        }
+        let target = trip.flights[trip.flights.count - 1]
+        guard let match = results.flights.first(where: { $0.id == target.id }), let price = match.price else { return nil }
+        var flights = trip.flights
+        flights[flights.count - 1] = match
+        return (flights, price)
     }
 
     private func priceAlerts(for trip: SavedTrip, before: Double?, now: Double) -> [TripAlert] {
