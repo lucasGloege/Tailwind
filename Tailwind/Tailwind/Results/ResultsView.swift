@@ -9,12 +9,16 @@ struct ResultsView: View {
     var includeNearby = false
     /// Shown inside another screen's right pane (iPhone Duo): no nav chrome, no split.
     var embedded = false
+    /// Told when a nearby day is picked, so the Search panel can show the new dates.
+    var onDatesChange: ((FlightQuery) -> Void)?
 
-    init(query: FlightQuery, outbound: Flight?, includeNearby: Bool = false, embedded: Bool = false) {
+    init(query: FlightQuery, outbound: Flight?, includeNearby: Bool = false, embedded: Bool = false,
+         onDatesChange: ((FlightQuery) -> Void)? = nil) {
         _query = State(initialValue: query)
         self.outbound = outbound
         self.includeNearby = includeNearby
         self.embedded = embedded
+        self.onDatesChange = onDatesChange
     }
 
     /// Days either side of the search date in the cheaper-days row.
@@ -521,6 +525,7 @@ struct ResultsView: View {
             airlineFilter = nil
             pick = nil
         }
+        onDatesChange?(q)
     }
 
     /// Prices the nearby days not priced yet, two at a time, after the main

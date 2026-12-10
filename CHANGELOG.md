@@ -10,7 +10,8 @@ Flights, built in SwiftUI with no server. TestFlight only.
   saved-trip price checks
 - Nearby days: results show the 3 days either side of your date with
   their cheapest fare, the cheaper ones in green, and "Save $40 on Thu"
-  when one beats yours. Tap a day to search it (same length of stay).
+  when one beats yours. Tap a day to search it (same length of stay); the Search panel
+  moves to the new dates too.
   Try the engine alone with `swift run tailwind-cli SFO RDU 2026-12-20 --dates 3`
 - A trip's screen always scrolls down to the travel tip and details,
   even when the list behind it is short

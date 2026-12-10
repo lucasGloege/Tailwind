@@ -45,6 +45,14 @@ final class SearchModel {
         )
     }
 
+    /// Results moved to another day: show its dates on the ticket.
+    func showDates(of query: FlightQuery) {
+        if let ret = query.returnDate { returnDate = ret.localNoon }
+        departDate = query.departureDate.localNoon
+        departPicked = true
+        returnPicked = query.returnDate != nil || returnPicked
+    }
+
     func swap() {
         (from, to) = (to, from)
     }

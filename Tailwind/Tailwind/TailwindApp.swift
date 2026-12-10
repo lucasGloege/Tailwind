@@ -82,7 +82,7 @@ struct RootView: View {
                     NavigationStack(path: $searchPath) {
                         SearchView(model: search, path: $searchPath)
                             .navigationDestination(for: Route.self) { route in
-                                destination(route)
+                                destination(route, search: search)
                                     .toolbar { if searchPath.count > 1 { closeButton { searchPath = [] } } }
                             }
                     }
@@ -92,7 +92,7 @@ struct RootView: View {
                 Tab("Ask", systemImage: "sparkles", value: AppTab.ask) {
                     NavigationStack(path: $askPath) {
                         AskView(path: $askPath)
-                            .navigationDestination(for: Route.self, destination: destination)
+                            .navigationDestination(for: Route.self) { destination($0) }
                     }
                 }
             }
@@ -154,11 +154,15 @@ struct RootView: View {
         }
     }
 
+    /// `search` is the Search tab's ticket, kept in step when results move to a nearby day.
     @ViewBuilder
-    private func destination(_ route: Route) -> some View {
+    private func destination(_ route: Route, search: SearchModel? = nil) -> some View {
         switch route {
         case let .outbound(query, includeNearby):
-            ResultsView(query: query, outbound: nil, includeNearby: includeNearby)
+            ResultsView(query: query, outbound: nil, includeNearby: includeNearby,
+                        onDatesChange: search.map { model in
+                            { (q: FlightQuery) in model.showDates(of: q) }
+                        })
         case let .returns(query, outbound):
             ResultsView(query: query, outbound: outbound)
         case let .summary(query, flights):
