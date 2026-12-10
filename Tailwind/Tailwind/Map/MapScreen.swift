@@ -10,7 +10,8 @@ enum PanelDetent: CaseIterable {
 }
 
 /// A full-screen map with a draggable panel on top (Flighty-style). On wide
-/// screens (iPhone Duo open) the panel becomes a column on the left.
+/// screens held sideways (iPhone Duo open) the panel becomes a column on
+/// the left.
 struct MapScreen<Panel: View>: View {
     let stage: MapStage
     @ViewBuilder var panel: () -> Panel
@@ -28,7 +29,7 @@ struct MapScreen<Panel: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            if hSize == .regular {
+            if usesColumn(geo) {
                 wide(geo)
             } else {
                 compact(geo)
@@ -40,6 +41,16 @@ struct MapScreen<Panel: View>: View {
         // zoomed far in.
         .ignoresSafeArea(.keyboard)
         .environment(\.mapStage, stage)
+    }
+
+    /// The side column needs a wide screen that's wider than tall. iPhone
+    /// Duo open reports a regular width both ways round, but held tall
+    /// (669 x 951) a 400-point column left the map a sliver, so tall
+    /// screens get the phone's bottom panel.
+    private func usesColumn(_ geo: GeometryProxy) -> Bool {
+        let width = geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing
+        let height = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        return hSize == .regular && width >= 700 && width > height * 1.2
     }
 
     // MARK: Phone
