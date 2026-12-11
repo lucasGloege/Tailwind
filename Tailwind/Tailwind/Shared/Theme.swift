@@ -52,11 +52,15 @@ enum Theme {
     static let cardPadding: CGFloat = 16
     static let rowHeight: CGFloat = 44
 
-    // MARK: Motion — one ease-out curve, no overshoot
+    // MARK: Motion — springs with no overshoot
+    // Real springs, not fixed-time curves: when a change lands mid-move
+    // (two taps in a row, a sort switched while rows are still moving) a
+    // spring carries on from the speed it's at, where a curve restarted
+    // from a standstill and stuttered. Zero bounce keeps the calm look.
     /// Entrances, layout changes, sheets.
-    static let spring = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.36)
+    static let spring = Animation.spring(duration: 0.38, bounce: 0)
     /// Press feedback and toggles.
-    static let snappy = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
+    static let snappy = Animation.spring(duration: 0.2, bounce: 0)
 }
 
 // MARK: - Surfaces
@@ -342,15 +346,25 @@ extension View {
 
 private struct StaggeredAppear: ViewModifier {
     let index: Int
-    @State private var shown = false
+    @State private var shown: Bool
+
+    /// Only the first six stagger in. Rows further down are already there:
+    /// in a lazy list they're built as they scroll into view, and fading
+    /// each one in late made the list look like it lagged your finger.
+    static var staggered: Int { 6 }
+
+    init(index: Int) {
+        self.index = index
+        _shown = State(initialValue: index >= Self.staggered)
+    }
 
     func body(content: Content) -> some View {
         content
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 8)
             .onAppear {
-                // Only the first six stagger; the rest arrive with the sixth.
-                withAnimation(Theme.spring.delay(Double(min(index, 5)) * 0.05)) { shown = true }
+                guard !shown else { return }
+                withAnimation(Theme.spring.delay(Double(index) * 0.05)) { shown = true }
             }
     }
 }
