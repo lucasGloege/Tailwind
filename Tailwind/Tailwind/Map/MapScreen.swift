@@ -385,6 +385,9 @@ private struct PanelSheet<Content: View>: View {
     @State private var held: CGFloat = 0
     /// Leftover slide springing back to 0.
     @State private var glide: Glide?
+    /// When the finger last moved, so a drag that pauses before letting go
+    /// isn't flung by the speed it had before the pause.
+    @State private var lastMove: (y: CGFloat, time: Date) = (0, .distantPast)
 
     private let handleHeight: CGFloat = 22
 
@@ -537,7 +540,12 @@ private struct PanelSheet<Content: View>: View {
                 let t = value.translation
                 state = abs(t.height) >= abs(t.width) ? t.height : 0
             }
-            .onChanged { _ in catchGlide() }
+            .onChanged { value in
+                catchGlide()
+                if abs(value.translation.height - lastMove.y) > 0.5 {
+                    lastMove = (value.translation.height, value.time)
+                }
+            }
             .onEnded { value in
                 let t = value.translation
                 guard abs(t.height) >= abs(t.width) else {
@@ -546,10 +554,15 @@ private struct PanelSheet<Content: View>: View {
                     return
                 }
                 let base = heights(detent)
+                // Held still for a moment before letting go: no fling. The
+                // gesture keeps reporting the speed from before the pause.
+                let paused = value.time.timeIntervalSince(lastMove.time) > 0.05
+                lastMove = (0, .distantPast)
                 // Snap to the nearest height, nudged by how fast it was flicked.
-                let next = heights.nearest(to: base - value.predictedEndTranslation.height)
+                let aim = paused ? t.height : value.predictedEndTranslation.height
+                let next = heights.nearest(to: base - aim)
                 move(to: next, from: heights.rubberBanded(base - t.height) - held,
-                     velocity: value.velocity.height)
+                     velocity: paused ? 0 : value.velocity.height)
             }
     }
 
