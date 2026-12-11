@@ -355,11 +355,20 @@ struct PanelHeights {
     }
 }
 
+/// The panel's settle: the feel it always had (response 0.38, damping
+/// 0.86), now able to start at a velocity.
+private let panelSpring = Spring(response: 0.38, dampingRatio: 0.86)
+
 /// The draggable sheet. It keeps its resting size while you drag and only
 /// slides; it resizes once, instantly, when it settles (or is moved by a
 /// tap or a screen asking), keeping its top edge in place, then springs
 /// the rest of the way. Resizing the content on every frame is what made
 /// it feel heavy.
+///
+/// The spring is run here rather than by SwiftUI, so it can start at the
+/// speed your finger let go at (a flick carries on instead of hitting a
+/// wall), and so grabbing the panel mid-glide stops it right where it is
+/// instead of letting it keep sliding under your finger.
 private struct PanelSheet<Content: View>: View {
     @Binding var detent: PanelDetent
     let heights: PanelHeights
@@ -371,15 +380,54 @@ private struct PanelSheet<Content: View>: View {
     @State private var pulled: CGFloat = 0
     /// The content is taller than the panel (it can scroll at full height).
     @State private var contentScrolls = true
-    /// Leftover slide after a resize, sprung back to 0.
-    @State private var settle: CGFloat = 0
+    /// Leftover slide after a resize while it's held still (caught by a
+    /// finger mid-glide).
+    @State private var held: CGFloat = 0
+    /// Leftover slide springing back to 0.
+    @State private var glide: Glide?
+    /// When the finger last moved, so a drag that pauses before letting go
+    /// isn't flung by the speed it had before the pause.
+    @State private var lastMove: (y: CGFloat, time: Date) = (0, .distantPast)
 
     private let handleHeight: CGFloat = 22
 
+    private struct Glide: Equatable {
+        let id = UUID()
+        /// Slide left to go, in points (positive: the panel is still below
+        /// where it's headed).
+        let from: CGFloat
+        /// Points per second, positive downward.
+        let velocity: CGFloat
+        let start: Date
+
+        func value(at date: Date) -> CGFloat {
+            let t = max(0, date.timeIntervalSince(start))
+            return CGFloat(panelSpring.value(fromValue: Double(from), toValue: 0,
+                                             initialVelocity: Double(velocity), time: t))
+        }
+
+        func speed(at date: Date) -> CGFloat {
+            let t = max(0, date.timeIntervalSince(start))
+            return CGFloat(panelSpring.velocity(fromValue: Double(from), toValue: 0,
+                                                initialVelocity: Double(velocity), time: t))
+        }
+    }
+
+    private func settle(at date: Date) -> CGFloat {
+        glide?.value(at: date) ?? held
+    }
+
     var body: some View {
+        TimelineView(.animation(paused: glide == nil)) { context in
+            sheet(settle: settle(at: context.date))
+        }
+        .sensoryFeedback(.selection, trigger: detent)
+    }
+
+    private func sheet(settle: CGFloat) -> some View {
         let base = heights(detent)
         let current = heights.rubberBanded(base - drag - pulled)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             handle
                 .gesture(dragGesture, including: panelOwnsContent ? .subviews : .all)
             content
@@ -397,11 +445,12 @@ private struct PanelSheet<Content: View>: View {
                 .environment(\.panelDetent, detent)
                 .environment(\.requestPanelDetent, PanelRequest { move(to: $0) })
                 .environment(\.panelHandoff, PanelHandoff(
-                    changed: { pulled = $0 },
+                    changed: { catchGlide(); pulled = $0 },
                     ended: { translation, velocity in
                         let base = heights(detent)
                         let next = heights.nearest(to: base - translation - velocity * 0.2)
-                        move(to: next, from: heights.rubberBanded(base - translation) - settle, clearPull: true)
+                        move(to: next, from: heights.rubberBanded(base - translation) - held,
+                             velocity: velocity, clearPull: true)
                     },
                     scrolls: { contentScrolls = $0 }))
         }
@@ -427,26 +476,59 @@ private struct PanelSheet<Content: View>: View {
         // High priority: once a finger moves, the drag wins and the button
         // under it (like "From") doesn't fire on release.
         .highPriorityGesture(dragGesture, including: panelOwnsContent ? .all : .subviews)
-        .sensoryFeedback(.selection, trigger: detent)
     }
 
     /// Whether a drag anywhere on the panel moves it: below full height, or
     /// at full height when there's nothing to scroll.
     private var panelOwnsContent: Bool { detent != .high || !contentScrolls }
 
+    /// A finger took the panel mid-glide: hold it where it is right now.
+    private func catchGlide() {
+        guard let glide else { return }
+        held = glide.value(at: .now)
+        self.glide = nil
+    }
+
     /// Resize to `next` instantly with the top edge where it is now, then
-    /// spring the slide home.
-    private func move(to next: PanelDetent, from shown: CGFloat? = nil, clearPull: Bool = false) {
-        let from = shown ?? (heights(detent) - settle)
+    /// spring the slide home, starting at `velocity` (points per second,
+    /// positive downward: the finger's speed when it let go). A tap or a
+    /// screen asking mid-glide keeps the speed it's already moving at.
+    private func move(to next: PanelDetent, from shown: CGFloat? = nil, velocity: CGFloat? = nil,
+                      clearPull: Bool = false) {
+        let now = Date.now
+        let from = shown ?? (heights(detent) - settle(at: now))
+        let velocity = velocity ?? glide?.speed(at: now) ?? 0
         guard next != detent || from != heights(next) || clearPull else { return }
+        // A hard flick past the top or bottom is mostly absorbed by the
+        // rubber band; don't fling the panel off with it.
+        let speed = max(-4000, min(4000, velocity))
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) {
             detent = next
-            settle = heights(next) - from
+            held = 0
             if clearPull { pulled = 0 }
+            let leftover = heights(next) - from
+            if abs(leftover) < 0.5 && abs(speed) < 1 {
+                glide = nil
+            } else {
+                let started = Glide(from: leftover, velocity: speed, start: now)
+                glide = started
+                endGlide(started)
+            }
         }
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { settle = 0 }
+    }
+
+    /// Stops the timeline once the spring has come to rest.
+    private func endGlide(_ started: Glide) {
+        // Until it's within a quarter point of rest.
+        let duration = panelSpring.settlingDuration(fromValue: Double(started.from), toValue: 0,
+                                                    initialVelocity: Double(started.velocity),
+                                                    epsilon: 0.25) + 0.05
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(duration))
+            if glide == started { glide = nil }
+        }
     }
 
     private var dragGesture: some Gesture {
@@ -458,13 +540,29 @@ private struct PanelSheet<Content: View>: View {
                 let t = value.translation
                 state = abs(t.height) >= abs(t.width) ? t.height : 0
             }
+            .onChanged { value in
+                catchGlide()
+                if abs(value.translation.height - lastMove.y) > 0.5 {
+                    lastMove = (value.translation.height, value.time)
+                }
+            }
             .onEnded { value in
                 let t = value.translation
-                guard abs(t.height) >= abs(t.width) else { return }
+                guard abs(t.height) >= abs(t.width) else {
+                    // A sideways swipe that caught the panel: let it finish.
+                    if held != 0 { move(to: detent) }
+                    return
+                }
                 let base = heights(detent)
+                // Held still for a moment before letting go: no fling. The
+                // gesture keeps reporting the speed from before the pause.
+                let paused = value.time.timeIntervalSince(lastMove.time) > 0.05
+                lastMove = (0, .distantPast)
                 // Snap to the nearest height, nudged by how fast it was flicked.
-                let next = heights.nearest(to: base - value.predictedEndTranslation.height)
-                move(to: next, from: heights.rubberBanded(base - t.height) - settle)
+                let aim = paused ? t.height : value.predictedEndTranslation.height
+                let next = heights.nearest(to: base - aim)
+                move(to: next, from: heights.rubberBanded(base - t.height) - held,
+                     velocity: paused ? 0 : value.velocity.height)
             }
     }
 

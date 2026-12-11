@@ -5,6 +5,11 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- Smoother motion: the map panel carries the speed of your flick into its
+  snap instead of always settling at one speed, and grabbing it mid-glide
+  stops it under your finger. Animations across the app are now springs,
+  so a second tap mid-move carries on instead of stuttering, and results
+  rows no longer fade in late as you scroll down the list
 - Price history: a saved trip keeps every price check and shows it as a
   chart with its low, high and your target line. The "lowest since you
   saved it" alert now only says so when it's true
