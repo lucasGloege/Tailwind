@@ -52,7 +52,7 @@ struct ResultsView: View {
     enum LoadState {
         case loading
         case loaded(SearchResults)
-        case failed(String)
+        case failed(SearchFailure)
     }
 
     enum SortMode: Hashable {
@@ -181,6 +181,21 @@ struct ResultsView: View {
         }
     }
 
+    /// Points at the filter most likely hiding flights, if one is on.
+    private var noFlightsHint: String {
+        let window = isReturnLeg ? query.returnWindow : query.outboundWindow
+        if query.maxStops == .nonstop && !window.isEmpty {
+            return "Try turning off Nonstop only or widening your times in Search options."
+        }
+        if query.maxStops == .nonstop {
+            return "Nothing flies nonstop that day. Try turning off Nonstop only in Search options."
+        }
+        if !window.isEmpty {
+            return "Try widening your times in Search options, or pick another day."
+        }
+        return "Try different dates or airports."
+    }
+
     private var isLoaded: Bool {
         if case .loaded = state { return true }
         return false
@@ -202,11 +217,11 @@ struct ResultsView: View {
             }
             .transition(.opacity)
 
-        case let .failed(message):
+        case let .failed(failure):
             ContentUnavailableView {
-                Label("Couldn't load flights", systemImage: "exclamationmark.triangle")
+                Label(failure.title, systemImage: failure.systemImage)
             } description: {
-                Text(message)
+                Text(failure.message)
             } actions: {
                 Button("Try again") {
                     withAnimation(Theme.spring) { state = .loading }
@@ -237,7 +252,7 @@ struct ResultsView: View {
 
         if allRanked.isEmpty {
             ContentUnavailableView("No flights found", systemImage: "airplane",
-                                   description: Text("Try different dates, times or airports."))
+                                   description: Text(noFlightsHint))
                 .padding(.top, 40)
         } else {
             if !strip.isEmpty {
@@ -597,7 +612,7 @@ struct ResultsView: View {
         } catch let error as URLError where error.code == .cancelled {
             // Same as above.
         } catch {
-            withAnimation(Theme.spring) { state = .failed(error.localizedDescription) }
+            withAnimation(Theme.spring) { state = .failed(SearchFailure(error)) }
         }
     }
 }
