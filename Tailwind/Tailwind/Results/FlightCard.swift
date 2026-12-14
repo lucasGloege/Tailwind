@@ -70,8 +70,32 @@ struct FlightCard: View {
                     }
                 }
             }
+            // One stop for VoiceOver, airline first (the logo tile is silent),
+            // instead of six fragments with "h" and "m" read out as letters.
+            // The badge above stays its own element.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenLabel)
         }
         .foregroundStyle(.primary)
+    }
+
+    private var spokenLabel: String {
+        var parts = [Format.airlines(flight)]
+        if let number = flight.legs.first?.displayFlightNumber { parts.append(number) }
+        parts.append(Format.stops(flight))
+        parts.append(Format.spokenDuration(flight.durationMinutes))
+        parts.append("\(BigRowMetrics.city(flight.origin ?? "")) to \(BigRowMetrics.city(flight.destination ?? ""))")
+        var times = "Leaves \(flight.departure?.timeString ?? ""), arrives \(flight.arrival?.timeString ?? "")"
+        if flight.arrivalDayOffset == 1 { times += " the next day" }
+        if flight.arrivalDayOffset > 1 { times += " \(flight.arrivalDayOffset) days later" }
+        parts.append(times)
+        if showPrice {
+            parts.append(Format.price(flight.price, currency: flight.currency))
+            if let tag { parts.append(tag.text) } else if isPreferred { parts.append("Your airline") }
+        } else if flight.isSeparateTickets {
+            parts.append("Separate tickets")
+        }
+        return parts.joined(separator: ", ")
     }
 
     private var times: some View {
