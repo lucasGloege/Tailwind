@@ -52,7 +52,7 @@ struct ResultsView: View {
     enum LoadState {
         case loading
         case loaded(SearchResults)
-        case failed(String)
+        case failed(SearchFailure)
     }
 
     enum SortMode: Hashable {
@@ -202,20 +202,23 @@ struct ResultsView: View {
             }
             .transition(.opacity)
 
-        case let .failed(message):
+        case let .failed(failure):
             ContentUnavailableView {
-                Label("Couldn't load flights", systemImage: "exclamationmark.triangle")
+                Label(failure.title, systemImage: failure.systemImage)
             } description: {
-                Text(message)
+                Text(failure.message)
             } actions: {
-                Button("Try again") {
-                    withAnimation(Theme.spring) { state = .loading }
-                    Task { await load() }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .frame(width: 180)
+                Button("Try again") { retry() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .frame(width: 180)
             }
             .padding(.top, 40)
+            .task(id: failure) {
+                // Offline: search again by itself once the connection is back.
+                guard failure.isOffline else { return }
+                await Connectivity.waitUntilBackOnline()
+                if !Task.isCancelled { retry() }
+            }
 
         case let .loaded(results):
             loaded(results)
@@ -572,6 +575,11 @@ struct ResultsView: View {
         }
     }
 
+    private func retry() {
+        withAnimation(Theme.spring) { state = .loading }
+        Task { await load() }
+    }
+
     private func load() async {
         do {
             let results: SearchResults
@@ -597,7 +605,7 @@ struct ResultsView: View {
         } catch let error as URLError where error.code == .cancelled {
             // Same as above.
         } catch {
-            withAnimation(Theme.spring) { state = .failed(error.localizedDescription) }
+            withAnimation(Theme.spring) { state = .failed(SearchFailure(error)) }
         }
     }
 }
