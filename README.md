@@ -3,7 +3,7 @@
 A personal iOS flight search app built on Google Flights data. Distributed via TestFlight only.
 
 - `FlightKit/`: the search engine, a Swift port of [fli](https://github.com/punitarani/fli) (MIT, see `FlightKit/FLI-LICENSE.txt`). It runs on the phone and has no server.
-- `Tailwind/`: the SwiftUI app (created in Xcode, see step 4).
+- `Tailwind/`: the SwiftUI app, its widget and its price-alert notification extension (see step 4).
 
 ## Setup on your Mac
 
@@ -38,11 +38,18 @@ If a live search fails, save the raw page and send it over:
 swift run tailwind-cli SJC JFK 2026-12-20 --html page.html
 ```
 
-### 4. Create the app project
+### 4. Run the app
 
-1. Xcode → File → New → Project → **iOS App**.
-2. Product Name: `Tailwind` · Interface: SwiftUI · Language: Swift · Storage: None · Team: your developer account.
-3. Save it in **this repo's root folder**, and uncheck "Create Git repository" (the repo already exists).
-4. File → Add Package Dependencies → **Add Local…** → choose the `FlightKit` folder → add the `FlightKit` library to the Tailwind target.
-5. In the Tailwind target → General, set Minimum Deployments to **iOS 26.0**.
-6. Plug in your iPhone, select it as the run destination, and press Run.
+1. Open `Tailwind/Tailwind.xcodeproj` in Xcode 27 or later. FlightKit comes in as a local package.
+2. Pick your team under Signing & Capabilities for the Tailwind, TailwindWidgetExtension and TailwindNotification targets.
+3. Plug in your iPhone (iOS 27.0 or later), select it as the run destination, and press Run.
+
+The app also runs in the simulator, including the iPhone Duo simulator for the wide two-page layout.
+
+### 5. Ship a TestFlight build
+
+1. Raise the build number (Tailwind target → General → Build) and, for a new release, the version.
+2. Move the "Next build" notes in `CHANGELOG.md` under a heading for that version.
+3. Product → Archive, then Distribute App → TestFlight & App Store.
+
+The app declares no tracking and no collected data in `Tailwind/Tailwind/PrivacyInfo.xcprivacy`, and its export compliance answer (no non-exempt encryption) is set in the project, so uploads skip both questions.

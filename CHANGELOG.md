@@ -5,6 +5,17 @@ Flights, built in SwiftUI with no server. TestFlight only.
 
 ## Next build (unreleased)
 
+- Offline, results say "You're offline" and search again by themselves
+  when the connection comes back. A search Google doesn't answer, or one
+  it's slowing down, says that in plain words instead of an error code
+- Nearby days stop at once when you're offline, instead of trying each day
+- At the largest text sizes, flight rows show the whole route and put the
+  departure and arrival times one above the other instead of cutting them
+  off. The trip's price and airport codes, and setup's titles, grow with
+  your text size too
+- VoiceOver reads "Remove SFO" on home airports in setup, and "Clear
+  search" in the airline search, instead of the icon names
+- The app ships a privacy manifest: no tracking and no data collected
 - Price history: a saved trip keeps every price check and shows it as a
   chart with its low, high and your target line. The "lowest since you
   saved it" alert now only says so when it's true
