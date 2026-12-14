@@ -42,6 +42,7 @@ struct AirlinePickerGrid: View {
                     .autocorrectionDisabled()
                 if !text.isEmpty {
                     Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, 12)

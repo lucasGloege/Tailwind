@@ -27,6 +27,7 @@ struct HomeAirportsPicker: View {
                                 .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(code)")
                             .transition(.scale.combined(with: .opacity))
                         }
                     }
