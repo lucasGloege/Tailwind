@@ -63,7 +63,7 @@ extension FlightSearchClient {
     ///
     /// Prices arrive as each date finishes, not in date order. The stream
     /// ends early with an error when Google throttles, asks to verify the
-    /// device, or rejects the client, since every later date would fail the
+    /// device, or rejects the client, or the device is offline, since every later date would fail the
     /// same way and more requests make the block last longer.
     ///
     /// - Parameters:
@@ -146,8 +146,8 @@ extension FlightSearchError {
     /// Errors that would repeat on every date, so the sweep stops at once.
     var endsSweep: Bool {
         switch self {
-        case .throttled, .verificationRequired, .unsupportedClient, .invalidQuery: return true
-        case .http, .noPayload, .parseFailed: return false
+        case .throttled, .verificationRequired, .unsupportedClient, .invalidQuery, .offline: return true
+        case .http, .noPayload, .parseFailed, .unreachable: return false
         }
     }
 }

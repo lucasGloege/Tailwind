@@ -355,6 +355,10 @@ private struct BoardingPass: View {
 
     @State private var replay = 0
     @State private var tearOffset: CGFloat = 0
+    // The price and airport codes grow with the reader's text size, up to
+    // half again, so the pass keeps its shape.
+    @ScaledMetric(relativeTo: .largeTitle) private var priceSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .title) private var codeSize: CGFloat = 26
     @State private var torn = false
 
     private var outbound: Flight? { flights.first }
@@ -515,7 +519,7 @@ private struct BoardingPass: View {
                         .font(.caption)
                         .foregroundStyle(Theme.paperSecondary)
                     Text(Format.price(total?.price, currency: total?.currency ?? query.currency))
-                        .font(.system(size: 40, weight: .semibold))
+                        .font(.system(size: min(priceSize, 60), weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
@@ -632,7 +636,7 @@ private struct BoardingPass: View {
             }
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(flight.origin ?? "").font(.system(size: 26, weight: .semibold)).tracking(1)
+                    Text(flight.origin ?? "").font(.system(size: min(codeSize, 39), weight: .semibold)).tracking(1)
                     Text(flight.departure?.timeString ?? "").font(.footnote).monospacedDigit().opacity(0.9)
                 }
                 Spacer()
@@ -644,7 +648,7 @@ private struct BoardingPass: View {
                 .opacity(0.9)
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(flight.destination ?? "").font(.system(size: 26, weight: .semibold)).tracking(1)
+                    Text(flight.destination ?? "").font(.system(size: min(codeSize, 39), weight: .semibold)).tracking(1)
                     HStack(spacing: 4) {
                         Text(flight.arrival?.timeString ?? "")
                         if flight.arrivalDayOffset > 0 { Text("+\(flight.arrivalDayOffset)").font(.caption2) }

@@ -7,6 +7,8 @@ struct OnboardingView: View {
     var onFinish: () -> Void
 
     @State private var step = 0
+    /// The wordmark grows with the reader's text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var wordmarkSize: CGFloat = 40
     private let lastStep = 4
 
     var body: some View {
@@ -61,12 +63,12 @@ struct OnboardingView: View {
                             .font(.system(size: 60, weight: .medium))
                             .foregroundStyle(.tint)
                         Text("Tailwind")
-                            .font(.system(size: 40, weight: .semibold))
+                            .font(.system(size: wordmarkSize, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(title).font(.system(size: 34, weight: .semibold))
+                        Text(title).font(.largeTitle.weight(.semibold))
                         Text(subtitle).font(.title3).foregroundStyle(.secondary)
                     }
                     .padding(.top, 28)
@@ -168,7 +170,7 @@ struct OnboardingView: View {
                 .font(.system(size: 60, weight: .medium))
                 .foregroundStyle(.tint)
             Text("Tailwind")
-                .font(.system(size: 40, weight: .semibold))
+                .font(.system(size: wordmarkSize, weight: .semibold))
             Text("The cheapest way there.\nThe flights you actually want.")
                 .font(.title3)
                 .multilineTextAlignment(.center)
@@ -181,7 +183,7 @@ struct OnboardingView: View {
 
     private func page<Content: View>(title: String, subtitle: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 28, weight: .semibold))
+            Text(title).font(.title.weight(.semibold))
             Text(subtitle).foregroundStyle(.secondary)
             content().padding(.top, 12)
         }

@@ -12,6 +12,7 @@ struct BigRow<Tile: View, Trailing: View, Bottom: View>: View {
     let from: String
     let to: String
     let bottom: Bottom
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(topLeading: String, from: String, to: String,
          @ViewBuilder tile: () -> Tile,
@@ -34,14 +35,16 @@ struct BigRow<Tile: View, Trailing: View, Bottom: View>: View {
                     Text(topLeading)
                         .font(.subheadline)
                         .foregroundStyle(Theme.secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     Spacer(minLength: 8)
                     topTrailing
                 }
                 Text("\(Text(from).fontWeight(.bold)) \(Text("to").fontWeight(.medium).foregroundStyle(Theme.secondary)) \(Text(to).fontWeight(.bold))")
                     .font(.title3)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    // Accessibility text sizes: the whole route, however many lines.
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
                     .multilineTextAlignment(.leading)
                 bottom
             }
@@ -89,9 +92,15 @@ struct DepartArriveLine: View {
     let destination: String
     let arrival: String
     var dayOffset = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 14) {
+        // Side by side, or one above the other at accessibility text sizes,
+        // where side by side would cut the times off.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             end(icon: "arrow.up.right", code: origin, time: departure, plus: 0)
             end(icon: "arrow.down.right", code: destination, time: arrival, plus: dayOffset)
         }

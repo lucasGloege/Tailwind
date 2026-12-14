@@ -13,6 +13,10 @@ public enum FlightSearchError: LocalizedError, Sendable, Equatable {
     case noPayload
     /// Rows were present but none could be decoded — likely a format change.
     case parseFailed(rawRows: Int)
+    /// The device has no internet connection.
+    case offline
+    /// The connection is up but Google didn't answer in time, or couldn't be reached.
+    case unreachable
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +27,23 @@ public enum FlightSearchError: LocalizedError, Sendable, Equatable {
         case .throttled: return "Too many searches — Google is rate-limiting. Wait a few minutes or switch networks."
         case .noPayload: return "Google Flights didn't return results. The page format may have changed."
         case let .parseFailed(rows): return "Couldn't read \(rows) results — Google may have changed its format."
+        case .offline: return "You're offline. Connect to the internet and try again."
+        case .unreachable: return "Google Flights isn't answering. Check your connection and try again."
+        }
+    }
+
+    /// Network failures in plain words: `.offline` when there's no
+    /// connection, `.unreachable` when Google can't be reached. Anything
+    /// else (a cancel included) comes back as `nil` and is thrown as is.
+    init?(_ error: URLError) {
+        switch error.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive:
+            self = .offline
+        case .timedOut, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+             .secureConnectionFailed:
+            self = .unreachable
+        default:
+            return nil
         }
     }
 }
@@ -183,7 +204,12 @@ public actor FlightSearchClient {
     }
 
     private func get(_ url: URL) async throws -> (String, URL?) {
-        let (data, response) = try await session.data(from: url)
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(from: url)
+        } catch let error as URLError {
+            throw FlightSearchError(error) ?? error
+        }
         let http = response as? HTTPURLResponse
         if let status = http?.statusCode, !(200..<300).contains(status) {
             throw FlightSearchError.http(status: status)
