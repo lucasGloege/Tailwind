@@ -74,6 +74,28 @@ Flights, built in SwiftUI with no server. TestFlight only.
 - Clear your recent searches from the "Recent and saved" header (saved
   trips stay)
 
+- When a search fails, results say why and what to do: "You're offline"
+  with no connection, "Google Flights is slow" on a timeout, "Too many
+  searches" when Google is rate-limiting, instead of a raw system message
+- "No flights found" points at the filter that's probably hiding them:
+  Nonstop only, your time window, or both
+- Google's rate limits (HTTP 429) and server errors are retried like other
+  hiccups before a search gives up, and read as plain sentences
+- Price checks stop early when the phone is offline instead of timing out
+  on every saved trip, and an offline check no longer skips that day's
+  nearby-airport look
+- Saved trips survive a damaged library file: one unreadable trip is
+  skipped instead of emptying Trips, and an unreadable file is kept as a
+  backup before the next save
+- VoiceOver reads each flight as one line, airline first: "United, UA 481,
+  Nonstop, 5 hours, 2 minutes, San Francisco to Raleigh/Durham, …", and
+  the home-airport chips in onboarding say "Remove SFO"
+- Privacy manifest (UserDefaults, no tracking) for App Store Connect
+- FlightKit tests cover the search flow: bad queries, rate limits, server
+  errors, a retry that recovers, empty pages and the time and stop filters
+- README: the app targets iOS 27.0, opens from the checked-in project, and
+  has TestFlight release steps
+
 ## 3.0 — Calm (build 5, Dec 2 2026)
 
 - The map holds still when you move the panel, like Flighty: the route is

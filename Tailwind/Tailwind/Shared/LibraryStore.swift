@@ -144,6 +144,27 @@ final class LibraryStore {
     private struct Snapshot: Codable {
         var trips: [SavedTrip] = []
         var recents: [RecentSearch] = []
+
+        init(trips: [SavedTrip] = [], recents: [RecentSearch] = []) {
+            self.trips = trips
+            self.recents = recents
+        }
+
+        /// One trip that can't be read (a damaged write, a field a newer
+        /// build added) drops just that trip, not the whole library.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            trips = (try c.decodeIfPresent([Lenient<SavedTrip>].self, forKey: .trips) ?? []).compactMap(\.value)
+            recents = (try c.decodeIfPresent([Lenient<RecentSearch>].self, forKey: .recents) ?? []).compactMap(\.value)
+        }
+    }
+
+    /// Decodes one array element, or nothing if it can't be read.
+    private struct Lenient<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: Decoder) throws {
+            value = try? Value(from: decoder)
+        }
     }
 
     private(set) var trips: [SavedTrip] = []
@@ -162,10 +183,16 @@ final class LibraryStore {
     private static let saver = DispatchQueue(label: "Tailwind.library-save", qos: .utility)
 
     init() {
-        if let data = try? Data(contentsOf: Self.fileURL),
-           let snap = try? JSONDecoder().decode(Snapshot.self, from: data) {
+        guard let data = try? Data(contentsOf: Self.fileURL) else { return }
+        if let snap = try? JSONDecoder().decode(Snapshot.self, from: data) {
             trips = snap.trips
             recents = snap.recents
+        } else {
+            // Unreadable as a whole. Keep a copy before the next save
+            // replaces it, so saved trips can still be recovered.
+            let backup = Self.fileURL.deletingLastPathComponent()
+                .appendingPathComponent("library-unreadable-\(Int(Date().timeIntervalSince1970)).json")
+            try? data.write(to: backup, options: .atomic)
         }
     }
 
@@ -306,6 +333,9 @@ final class LibraryStore {
                 }
                 trips[i].lastChecked = Date()
             } catch {
+                // No connection: every other trip would fail the same way,
+                // and slowly. Stop and try again on the next refresh.
+                if SearchFailure.isOffline(error) { break }
                 continue
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
@@ -342,6 +372,7 @@ final class LibraryStore {
         var q = trip.query
         q.outboundWindow = TimeWindow()
         q.returnWindow = TimeWindow()
+        guard !trip.flights.isEmpty else { return nil }
         let results: SearchResults
         if trip.isRoundTrip {
             results = try await flightClient.searchReturns(q, outbound: trip.flights[0])
@@ -371,10 +402,11 @@ final class LibraryStore {
     private func checkNearbyDeal(_ id: UUID, query: FlightQuery) async -> TripAlert? {
         guard let i = trips.firstIndex(where: { $0.id == id }) else { return nil }
         if let last = trips[i].lastNearbyCheck, Date().timeIntervalSince(last) < 20 * 3600 { return nil }
-        trips[i].lastNearbyCheck = Date()
+        // A failed search (offline, throttled) doesn't count as today's check.
         guard let results = try? await flightClient.searchNearby(query),
-              let best = results.cheapestFirst.first, let price = best.price,
-              let j = trips.firstIndex(where: { $0.id == id }),
+              let j = trips.firstIndex(where: { $0.id == id }) else { return nil }
+        trips[j].lastNearbyCheck = Date()
+        guard let best = results.cheapestFirst.first, let price = best.price,
               let current = trips[j].currentPrice else { return nil }
         let deal = NearbyDeal(origin: best.origin ?? "", destination: best.destination ?? "", price: price)
         let saving = current - price

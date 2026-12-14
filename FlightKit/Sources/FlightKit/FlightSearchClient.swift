@@ -17,7 +17,7 @@ public enum FlightSearchError: LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case let .invalidQuery(msg): return msg
-        case let .http(status): return "Google Flights returned HTTP \(status)."
+        case let .http(status): return "Google Flights isn't answering right now (error \(status)). Try again in a bit."
         case .verificationRequired: return "Google asked to verify this device. Try again in a minute."
         case .unsupportedClient: return "Google Flights rejected this client."
         case .throttled: return "Too many searches — Google is rate-limiting. Wait a few minutes or switch networks."
@@ -194,7 +194,16 @@ public actor FlightSearchClient {
     func fetchResults(url: URL, currency: String) async throws -> SearchResults {
         var reasons: [FlightSearchError] = []
         for attempt in 0..<Self.attempts {
-            let (html, finalURL) = try await get(url)
+            let html: String, finalURL: URL?
+            do {
+                (html, finalURL) = try await get(url)
+            } catch FlightSearchError.http(let status) where status == 429 || (500..<600).contains(status) {
+                // Rate limits and server hiccups are worth another try;
+                // other statuses (404 and the like) won't change.
+                reasons.append(status == 429 ? .throttled : .http(status: status))
+                try await backOff(after: attempt)
+                continue
+            }
             let path = finalURL?.path ?? ""
 
             if path.contains("/travel/flights/unsupported") {
@@ -216,12 +225,17 @@ public actor FlightSearchClient {
                 reasons.append(.noPayload)
             }
 
-            if attempt + 1 < Self.attempts {
-                let delay = Self.backoff[min(attempt, Self.backoff.count - 1)]
-                try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            }
+            try await backOff(after: attempt)
         }
         if let last = reasons.last, reasons.allSatisfy({ $0 == last }) { throw last }
+        if reasons.contains(.throttled) { throw FlightSearchError.throttled }
         throw FlightSearchError.noPayload
+    }
+
+    /// Waits before the next attempt (not after the last one).
+    private func backOff(after attempt: Int) async throws {
+        guard attempt + 1 < Self.attempts else { return }
+        let delay = Self.backoff[min(attempt, Self.backoff.count - 1)]
+        try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
     }
 }
