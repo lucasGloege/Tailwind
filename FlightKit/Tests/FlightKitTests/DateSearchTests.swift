@@ -1,9 +1,11 @@
 import XCTest
 @testable import FlightKit
 
-/// Answers every request with whatever `respond` returns, and records the URLs.
+/// Answers every request with whatever `respond` returns (and `status`),
+/// and records the URLs.
 final class StubProtocol: URLProtocol {
     nonisolated(unsafe) static var respond: (URL) -> String = { _ in "" }
+    nonisolated(unsafe) static var status = 200
     nonisolated(unsafe) static var requested: [URL] = []
     private static let lock = NSLock()
 
@@ -15,8 +17,9 @@ final class StubProtocol: URLProtocol {
         Self.lock.lock()
         Self.requested.append(url)
         let body = Self.respond(url)
+        let status = Self.status
         Self.lock.unlock()
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
